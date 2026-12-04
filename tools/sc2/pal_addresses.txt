@@ -1149,6 +1149,11 @@
 0x0034ad10 0x0034f480 data-between     # sc2_hooks.c:568
 0x0034e578 0x003600e8 data             # sc2_guest.cpp:130
 0x0034ed88 0x003608f8 manual           # sc2_hooks.c:409
+0x00347218 0x0034b988 data             # sc2_rankings.c:37
+0x0034a9e0 0x0034f150 data-between     # sc2_hooks.c:572
+0x0034ad10 0x0034f480 data-between     # sc2_hooks.c:593
+0x0034e578 0x003600e8 data             # sc2_guest.cpp:131
+0x0034ed88 0x003608f8 manual           # sc2_guest.cpp:130
 0x0034eed0 0x00360a30 manual           # sc2_guest_gallery.c:27
 0x00360000 0x00371bb0 data-between     # sc2_guest.cpp:68
 0x0036c490 0x0037e040 data             # sc2_wm_select.c:32
