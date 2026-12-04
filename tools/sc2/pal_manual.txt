@@ -64,3 +64,24 @@
 0x000fa408 0x000feb09   # the select build's return from 0xB81B0 (PAL 0xBB3D0; the one call inside PAL 0xFE700's function)
 0x0034eed0 0x00360a30   # the weapon gallery's table: PAL 0xE3100 (US 0xDF110) copies 19 rows from it, to 0x360AC8
 0x00373f58 0x00385b9c   # the vblank count (sc2_hooks.c frame_begins): written by the vblank callback alone, 0x2DA40 in US, 0x2E320 in PAL
+
+# --- the guests' demonstrations and Link's outfits (sc2_guest_items.c, the Collection History and the save's last field)
+0x000573e2 0x00058972   # the Collection History picture's return from 0x14A10 (PAL 0x14A60; add edx, 0x128 before it)
+0x00058358 0x0005990c   # the "COLLECTION DATA" counter's return from 0x28900 (PAL 0x29180; push 0x56 before it, and a text)
+0x000c4770 0x000c7d00   # the save's last field's load (the field table's last row: 1, 0x2A4, 1, PAL 0x34B678)
+0x000c5220 0x000c87b0   # ... and its save
+0x000c3070 0x000c65f0   # the Records list setup (sc2_records.c, list_set_up): the same code, 0x3580 on, as its neighbours are
+0x000f7b81 0x000fc1e6   # the shop help line's return from 0x56BE0 (PAL 0x58170; 0xF7BAC -> 0xFC211 is the next call's)
+0x00036c50 0x000374f0   # a replay frame's state back into a player: the same code, both calls in 0x370E0's match (PAL 0x379FA, 0x37A05)
+0x0004b420 0x0004c300   # Soul Edge's and Soul Calibur's shape: the same code, its two callers' matches call it (PAL 0x4D6B1, 0x4E005)
+
+# --- the guests in the rankings (sc2_rankings.c)
+0x0006e170 0x0006f940   # the character select set up: a 0.96 shape match; the same Survival wins at +0x148 (0x6e3be, PAL 0x6fb8e)
+0x001a1f08 keep         # the ranks' names: the European release has them as texts (0x700003D on); not used there
+
+# --- the bonus fighters at the end of Arcade (sc2_bonus_fighters.c)
+0x00037a00 0x00038330   # three of the fight's steps, by their places in the table of steps (0x19C674 on, PAL 0x1A0F04):
+0x0003b950 0x0003c380   # each has its neighbours' matches round it
+0x0003c850 0x0003d280
+0x000daca0 0x000de820   # a script's question: the first of the scripts' calls (0x337020, PAL 0x33B7B0), with 0x3ED00 in its place
+0x00385b90 keep         # the European program's own: the picture rate its steps' times are divided by (sc2_bonus_fighters.c step_frame)
