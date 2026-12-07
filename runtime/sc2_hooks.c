@@ -33,6 +33,7 @@ extern void sub_0002ED80(void);
 extern void sub_0002EC90(void);
 extern void sub_000569B0(void);
 extern void sub_00032630(void);
+extern void sub_00029E50(void);
 extern void sub_000566F0(void);
 extern void sub_000C4940(void);
 extern void sub_00036A70(void);
@@ -717,6 +718,31 @@ static void box_frame(void)
     sub_0002EC90();
 }
 
+/* 0x4A090, the fight step (the fighters' collisions and updates, once a frame of a fight): counted, so training
+   can tell a frame the fight moved on from one the game's own pause (Start) held (sc2_training.cpp). It is called
+   on every frame of a fight, paused too: the pause holds both fighters (the byte at +4 of each record), and the step
+   then returns at once. Only a step with neither held is counted. */
+uint32_t sc2_fight_steps;
+static void fight_step(void)
+{
+    if (*recomp_memory(SC2_FIGHTER_RECORD + 4u, 1u) == 0u &&
+        *recomp_memory(SC2_FIGHTER_RECORD + SC2_FIGHTER_STRIDE + 4u, 1u) == 0u) ++sc2_fight_steps;
+    sub_0004A090();
+}
+
+/* 0x29E50, once a frame: the game's load check. Its meter (0x2FE40) adds up, from the clock (0x103A75), how much of
+   the last frame the CPU and the GPU took (0x38F9BC, 0x38F9C0); past its budget the frame is marked heavy (0x38F9AC),
+   and while it is, the fighters' shadows fade out (0x60F70: their darkness times 0.75 each heavy frame, back by 1/18
+   a light one) and other effects step down, to spare the Xbox's GPU. Here those times are the host's: a slower
+   machine (the Steam Deck, an older PC) crossed the budget at full speed, and the shadows went faint or flickered
+   (issue #78). The loads are taken as none, as on a console with time to spare. */
+static void load_check(void)
+{
+    *recomp_memory_u32(0x0038F9BCu) = 0u;
+    *recomp_memory_u32(0x0038F9C0u) = 0u;
+    sub_00029E50();
+}
+
 /* 0x32630, the frame routine's (0x2DD40) first call: the start of a frame (sc2_frame.cpp).
    The game counts vertical blanks at 0x373F58 in its vblank callback (0x2DA40, given to D3D by 0x14F9F0), which the
    Xbox's GPU interrupt ran; nothing here runs it, so the count stayed 0. It is the clock of the Records' total play
@@ -1070,6 +1096,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x00077520u: return museum_characters;
     case 0x0002ec90u: return box_frame;
     case 0x00032630u: return frame_begins;
+    case 0x00029e50u: return load_check;
     case 0x000344d0u: return data_region;
     case 0x0002a350u: return leave_for_dashboard;
     case 0x000de480u: return arcade_ending;
