@@ -1102,6 +1102,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x000de480u: return arcade_ending;
     default: break;
     }
+    const RecompFunction movie = sc2_movie_lookup(address);
+    if (movie) return movie;
     const RecompFunction items = sc2_guest_items_lookup(address);
     if (items) return items;
     const RecompFunction records = sc2_records_lookup(address);
