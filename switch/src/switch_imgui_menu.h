@@ -11,7 +11,7 @@ bool SwitchImGui_Init(uint64_t font_tex_id, const uint8_t **out_rgba, int *out_w
 // Builds a single ImGui frame for the Soulcalibur II NX Mod Menu at logical 1280x720.
 ImDrawData *SwitchImGui_BuildModMenu(
     bool unlock_all,
-    bool nintendo_layout,
+    int button_layout,
     bool hd_textures,
     bool hd_avail,
     bool hd_mipmaps,

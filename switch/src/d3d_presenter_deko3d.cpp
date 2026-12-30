@@ -3218,7 +3218,7 @@ static void drawModMenuOverlay(RecompD3dPresenter *p, DkCmdBuf cmd) {
 
     ImDrawData *dd = SwitchImGui_BuildModMenu(
         SwitchModMenu_GetUnlockAll(),
-        SwitchModMenu_GetNintendoLayout(),
+        SwitchModMenu_GetButtonLayout(),
         SwitchModMenu_GetHdTextures(),
         SwitchModMenu_HasHdTextures(),
         SwitchModMenu_GetHdMipmaps(),

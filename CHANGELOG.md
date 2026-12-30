@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4 (Switch, Tac24's fork)
+
+- **GameCube buttons** (Mod Menu, Button Layout): A horizontal, B guard, X kick and Y vertical in fights, and A to confirm
+  in menus. The default for a new setup; choose it once if you had another.
+- **The Exhibition Theater** and the Museum's other viewers take a menu's buttons, A to confirm, but in the Xbox layout.
+- **Link's victory tune** from your GameCube disc plays when he wins, in place of the usual one: build `guests.olk` again.
+
 ## 0.7.3 (Switch, Tac24's fork)
 
 - **The whole game is louder**, most of all the menus, music and speech, which were kept as low as the busiest fights.

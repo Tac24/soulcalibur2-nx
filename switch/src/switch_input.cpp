@@ -1,4 +1,5 @@
 #include <switch.h>
+#include <strings.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -24,7 +25,12 @@ static const char *HD_TEXTURES_DIR = "sdmc:/switch/soulcalibur2/textures";
 
 static std::atomic<bool> s_mod_menu_open{false};
 static std::atomic<bool> s_mod_unlock_all{false};
-static std::atomic<bool> s_mod_nintendo_layout{false};
+/* The face buttons. XBOX: by their places on the Xbox's pad (B guard, A kick, Y horizontal, X vertical), B to confirm.
+   NINTENDO: the same in fights, A to confirm in menus. GAMECUBE: A to confirm, and in fights each letter does what it
+   does on the GameCube: A horizontal, B guard, X kick, Y vertical. */
+enum { LAYOUT_XBOX, LAYOUT_NINTENDO, LAYOUT_GAMECUBE, LAYOUTS };
+static const char *const kLayoutNames[LAYOUTS] = { "XBOX", "NINTENDO", "GAMECUBE" };
+static std::atomic<int> s_mod_button_layout{LAYOUT_GAMECUBE};
 static std::atomic<bool> s_mod_hd_textures{false};
 static std::atomic<bool> s_mod_hd_available{false};
 static std::atomic<bool> s_mod_hd_mipmaps{true};
@@ -57,7 +63,7 @@ static void applyHdTexturesConfig(bool enabled) {
            avail ? 1 : 0, recomp_d3d_textures_active() ? 1 : 0);
 }
 
-static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_textures,
+static void saveModConfig(bool unlock_all, int button_layout, bool hd_textures,
                           bool hd_mipmaps = true, int aniso_level = 1, int msaa_level = 0,
                           bool fill_screen = true, int picture_shape = 0,
                           bool opening_movie = true) {
@@ -66,7 +72,7 @@ static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_texture
     FILE *f = fopen(MOD_CONFIG_PATH, "w");
     if (f) {
         fprintf(f, "unlock_all=%s\n", unlock_all ? "ON" : "OFF");
-        fprintf(f, "button_layout=%s\n", nintendo_layout ? "NINTENDO" : "XBOX");
+        fprintf(f, "button_layout=%s\n", kLayoutNames[button_layout]);
         fprintf(f, "hd_textures=%s\n", hd_textures ? "ON" : "OFF");
         fprintf(f, "hd_mipmaps=%s\n", hd_mipmaps ? "ON" : "OFF");
         fprintf(f, "aniso_level=%d\n", aniso_level);
@@ -85,21 +91,21 @@ static void loadOrCreateModConfig(void) {
     FILE *f = fopen(MOD_CONFIG_PATH, "r");
     if (!f) {
         s_mod_unlock_all.store(false, std::memory_order_release);
-        s_mod_nintendo_layout.store(false, std::memory_order_release);
+        s_mod_button_layout.store(LAYOUT_GAMECUBE, std::memory_order_release);
         s_mod_hd_textures.store(hd_avail, std::memory_order_release);
         s_mod_hd_mipmaps.store(true, std::memory_order_release);
         s_mod_aniso_level.store(1, std::memory_order_release);
         s_mod_msaa_level.store(0, std::memory_order_release);
         s_mod_fill_screen.store(true, std::memory_order_release);
-        saveModConfig(false, false, hd_avail);
+        saveModConfig(false, LAYOUT_GAMECUBE, hd_avail);
         applyHdTexturesConfig(hd_avail);
-        printf("[ModMenu] Created default %s (unlock_all=OFF, button_layout=XBOX, hd_textures=%s)\n",
+        printf("[ModMenu] Created default %s (unlock_all=OFF, button_layout=GAMECUBE, hd_textures=%s)\n",
                MOD_CONFIG_PATH, hd_avail ? "ON" : "OFF");
         return;
     }
     char line[128];
     bool val = false;
-    bool nintendo = false;
+    int layout = LAYOUT_GAMECUBE;
     bool hd_tex = hd_avail;
     bool saw_hd_tex = false;
     bool hd_tex_in_file = false;
@@ -127,9 +133,8 @@ static void loadOrCreateModConfig(void) {
         } else if (strncmp(line, "button_layout=", 14) == 0) {
             saw_layout = true;
             const char *p = line + 14;
-            if (strncmp(p, "NINTENDO", 8) == 0 || strncmp(p, "nintendo", 8) == 0 || p[0] == '1') {
-                nintendo = true;
-            }
+            layout = strncasecmp(p, "GAMECUBE", 8) == 0 ? LAYOUT_GAMECUBE
+                : (strncasecmp(p, "NINTENDO", 8) == 0 || p[0] == '1') ? LAYOUT_NINTENDO : LAYOUT_XBOX;
         } else if (strncmp(line, "hd_textures=", 12) == 0) {
             const char *p = line + 12;
             saw_hd_tex = true;
@@ -193,10 +198,10 @@ static void loadOrCreateModConfig(void) {
     }
     if (!saw_unlock || !saw_layout || !saw_hd_tex || !saw_mipmaps || !saw_aniso || !saw_msaa || !saw_fill || !saw_shape || !saw_opening ||
         (hd_tex != hd_tex_in_file)) {
-        saveModConfig(val, nintendo, hd_tex, hd_mipmaps, aniso_level, msaa_level, fill_screen, picture_shape, opening_movie);
+        saveModConfig(val, layout, hd_tex, hd_mipmaps, aniso_level, msaa_level, fill_screen, picture_shape, opening_movie);
     }
     s_mod_unlock_all.store(val, std::memory_order_release);
-    s_mod_nintendo_layout.store(nintendo, std::memory_order_release);
+    s_mod_button_layout.store(layout, std::memory_order_release);
     s_mod_hd_textures.store(hd_tex, std::memory_order_release);
     s_mod_hd_mipmaps.store(hd_mipmaps, std::memory_order_release);
     s_mod_aniso_level.store(aniso_level, std::memory_order_release);
@@ -207,12 +212,12 @@ static void loadOrCreateModConfig(void) {
     sc2_picture_shape = picture_shape;
     applyHdTexturesConfig(hd_tex);
     printf("[ModMenu] Loaded %s (unlock_all=%s, button_layout=%s, hd_textures=%s, mipmaps=%s, af=%d, msaa=%d)\n",
-           MOD_CONFIG_PATH, val ? "ON" : "OFF", nintendo ? "NINTENDO" : "XBOX",
+           MOD_CONFIG_PATH, val ? "ON" : "OFF", kLayoutNames[layout],
            hd_tex ? "ON" : "OFF", hd_mipmaps ? "ON" : "OFF", aniso_level, msaa_level);
 }
 
 static std::atomic<bool> s_ui_unlock_all{false};
-static std::atomic<bool> s_ui_nintendo_layout{false};
+static std::atomic<int>  s_ui_button_layout{LAYOUT_GAMECUBE};
 static std::atomic<bool> s_ui_hd_textures{true};
 static std::atomic<bool> s_ui_hd_mipmaps{true};
 static std::atomic<int>  s_ui_aniso_level{1};
@@ -230,8 +235,8 @@ extern "C" bool SwitchModMenu_GetUnlockAll(void) {
         .load(std::memory_order_acquire);
 }
 
-extern "C" bool SwitchModMenu_GetNintendoLayout(void) {
-    return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_nintendo_layout : s_mod_nintendo_layout)
+extern "C" int SwitchModMenu_GetButtonLayout(void) {
+    return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_button_layout : s_mod_button_layout)
         .load(std::memory_order_acquire);
 }
 
@@ -381,7 +386,7 @@ static bool applyFull300UnlockAll(void) {
 
 extern "C" void SwitchModMenu_ResetPauseState(void) {
     s_ui_unlock_all.store(s_mod_unlock_all.load(std::memory_order_acquire), std::memory_order_release);
-    s_ui_nintendo_layout.store(s_mod_nintendo_layout.load(std::memory_order_acquire), std::memory_order_release);
+    s_ui_button_layout.store(s_mod_button_layout.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_hd_textures.store(s_mod_hd_textures.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_hd_mipmaps.store(s_mod_hd_mipmaps.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_aniso_level.store(s_mod_aniso_level.load(std::memory_order_acquire), std::memory_order_release);
@@ -441,7 +446,7 @@ extern "C" bool SwitchModMenu_TickPause(void) {
         s_mod_cursor.store((c + 1) % kNumOptions, std::memory_order_release);
         need_refresh = true;
     }
-    u64 confirm_btn = s_mod_nintendo_layout.load(std::memory_order_acquire) ? HidNpadButton_A : HidNpadButton_B;
+    u64 confirm_btn = s_mod_button_layout.load(std::memory_order_acquire) != LAYOUT_XBOX ? HidNpadButton_A : HidNpadButton_B;
     bool press_left = (kDown & HidNpadButton_Left) || (stick_lr_down && cur_stick.x < -16000);
     bool press_right = (kDown & HidNpadButton_Right) || (stick_lr_down && cur_stick.x > 16000);
     if ((kDown & (confirm_btn | HidNpadButton_Left | HidNpadButton_Right)) || stick_lr_down) {
@@ -451,8 +456,8 @@ extern "C" bool SwitchModMenu_TickPause(void) {
             s_ui_unlock_all.store(next_val, std::memory_order_release);
             need_refresh = true;
         } else if (c == 1) {
-            bool next_layout = !s_ui_nintendo_layout.load(std::memory_order_acquire);
-            s_ui_nintendo_layout.store(next_layout, std::memory_order_release);
+            int layout = s_ui_button_layout.load(std::memory_order_acquire);
+            s_ui_button_layout.store((layout + (press_left ? LAYOUTS - 1 : 1)) % LAYOUTS, std::memory_order_release);
             need_refresh = true;
         } else if (c == 2) {
             if (s_mod_hd_available.load(std::memory_order_acquire)) {
@@ -492,7 +497,7 @@ extern "C" bool SwitchModMenu_TickPause(void) {
 
 extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     bool prev_unlock = s_mod_unlock_all.load(std::memory_order_acquire);
-    bool prev_nintendo = s_mod_nintendo_layout.load(std::memory_order_acquire);
+    int prev_layout = s_mod_button_layout.load(std::memory_order_acquire);
     bool prev_hd = s_mod_hd_textures.load(std::memory_order_acquire);
     bool prev_mip = s_mod_hd_mipmaps.load(std::memory_order_acquire);
     int prev_af = s_mod_aniso_level.load(std::memory_order_acquire);
@@ -501,7 +506,7 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     int prev_shape = s_mod_picture_shape.load(std::memory_order_acquire);
     bool prev_opening = s_mod_opening_movie.load(std::memory_order_acquire);
     bool new_unlock = s_ui_unlock_all.load(std::memory_order_acquire);
-    bool new_nintendo = s_ui_nintendo_layout.load(std::memory_order_acquire);
+    int new_layout = s_ui_button_layout.load(std::memory_order_acquire);
     bool new_hd = s_ui_hd_textures.load(std::memory_order_acquire);
     bool new_mip = s_ui_hd_mipmaps.load(std::memory_order_acquire);
     int new_af = s_ui_aniso_level.load(std::memory_order_acquire);
@@ -510,13 +515,13 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     int new_shape = s_ui_picture_shape.load(std::memory_order_acquire);
     bool new_opening = s_ui_opening_movie.load(std::memory_order_acquire);
     bool unlock_changed = (new_unlock != prev_unlock);
-    bool layout_changed = (new_nintendo != prev_nintendo);
+    bool layout_changed = (new_layout != prev_layout);
     bool hd_changed = (new_hd != prev_hd);
     bool gfx_changed = (new_mip != prev_mip) || (new_af != prev_af) || (new_msaa != prev_msaa) ||
                        (new_fill != prev_fill) || (new_shape != prev_shape) || (new_opening != prev_opening);
 
     s_mod_unlock_all.store(new_unlock, std::memory_order_release);
-    s_mod_nintendo_layout.store(new_nintendo, std::memory_order_release);
+    s_mod_button_layout.store(new_layout, std::memory_order_release);
     s_mod_hd_textures.store(new_hd, std::memory_order_release);
     s_mod_hd_mipmaps.store(new_mip, std::memory_order_release);
     s_mod_aniso_level.store(new_af, std::memory_order_release);
@@ -527,7 +532,7 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     sc2_picture_shape = new_shape;
 
     if (unlock_changed || layout_changed || hd_changed || gfx_changed) {
-        saveModConfig(new_unlock, new_nintendo, new_hd, new_mip, new_af, new_msaa, new_fill, new_shape, new_opening);
+        saveModConfig(new_unlock, new_layout, new_hd, new_mip, new_af, new_msaa, new_fill, new_shape, new_opening);
         if (unlock_changed) {
             if (new_unlock) {
                 bool ok = (sc2_scene != 0u) && applyFull300UnlockAll();
@@ -542,7 +547,7 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
             applyHdTexturesConfig(new_hd);
         }
         printf("[ModMenu] Exit saved: unlock_all=%s, button_layout=%s, hd_textures=%s (%s)\n",
-               new_unlock ? "ON" : "OFF", new_nintendo ? "NINTENDO" : "XBOX",
+               new_unlock ? "ON" : "OFF", kLayoutNames[new_layout],
                new_hd ? "ON" : "OFF", MOD_CONFIG_PATH);
     }
 
@@ -616,7 +621,7 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
             } else if (!s_minus_toggled && (now_tick - s_minus_hold_start) >= 19200000ULL) {
                 s_minus_toggled = true;
                 s_ui_unlock_all.store(s_mod_unlock_all.load(std::memory_order_acquire), std::memory_order_release);
-                s_ui_nintendo_layout.store(s_mod_nintendo_layout.load(std::memory_order_acquire), std::memory_order_release);
+                s_ui_button_layout.store(s_mod_button_layout.load(std::memory_order_acquire), std::memory_order_release);
                 s_ui_hd_textures.store(s_mod_hd_textures.load(std::memory_order_acquire), std::memory_order_release);
                 s_mod_menu_open.store(true, std::memory_order_release);
                 printf("[ModMenu] OPENED (pausing at frame boundary)\n");
@@ -675,20 +680,22 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     gamepad->buttons = b;
 
     // Analog buttons: A, B, X, Y, Black (L), White (R), LTrigger (ZL), RTrigger (ZR)
-    // Xbox layout (default): Switch B (bottom) -> Xbox A, Switch A (right) -> Xbox B
-    // Nintendo layout: swaps A/B in menus (cur_scene != 7), keeps physical Kick/Guard in combat (cur_scene == 7)
-    uint32_t cur_scene = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u));
+    // In fights the Xbox's A is guard, B kick, X horizontal and Y vertical; in menus A confirms and B goes back.
+    // (The Museum's Exhibition Theater, mode 9, Character Profiles, 15, and Character Ending, 16, are fights to the
+    // game, but only watched: their buttons are a menu's.)
+    const uint32_t cur_scene = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u));
     const bool fight_paused = (*reinterpret_cast<const uint32_t *>(recomp_memory(0x0039899Cu, 4u)) != 0u);
-    const bool in_fight = (cur_scene == 7u) && !fight_paused;
-    if (s_mod_nintendo_layout.load(std::memory_order_acquire) && !in_fight) {
-        if (kHeld & HidNpadButton_A) gamepad->analog_buttons[0] = 255;
-        if (kHeld & HidNpadButton_B) gamepad->analog_buttons[1] = 255;
-    } else {
-        if (kHeld & HidNpadButton_B) gamepad->analog_buttons[0] = 255;
-        if (kHeld & HidNpadButton_A) gamepad->analog_buttons[1] = 255;
+    const int16_t mode = *reinterpret_cast<const int16_t *>(recomp_memory(0x0039895Eu, 2u));
+    const bool in_fight = (cur_scene == 7u) && !fight_paused && mode != 9 && mode != 15 && mode != 16;
+    // the Switch's button for each of the Xbox's A, B, X, Y
+    static const u64 kPlaces[4] = { HidNpadButton_B, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_X };
+    static const u64 kMenus[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_Y, HidNpadButton_X };
+    static const u64 kGameCube[4] = { HidNpadButton_B, HidNpadButton_X, HidNpadButton_A, HidNpadButton_Y };
+    const int layout = s_mod_button_layout.load(std::memory_order_acquire);
+    const u64 *face = layout == LAYOUT_XBOX ? kPlaces : !in_fight ? kMenus : layout == LAYOUT_GAMECUBE ? kGameCube : kPlaces;
+    for (int i = 0; i < 4; ++i) {
+        if (kHeld & face[i]) gamepad->analog_buttons[i] = 255;
     }
-    if (kHeld & HidNpadButton_Y) gamepad->analog_buttons[2] = 255;
-    if (kHeld & HidNpadButton_X) gamepad->analog_buttons[3] = 255;
     if (kHeld & HidNpadButton_L) gamepad->analog_buttons[4] = 255;
     if (kHeld & HidNpadButton_R) gamepad->analog_buttons[5] = 255;
     if (kHeld & HidNpadButton_ZL) gamepad->analog_buttons[6] = 255;

@@ -4,7 +4,7 @@
 let pyodide = null;
 
 self.onmessage = async (ev) => {
-  const { xbRoot, gcRoot, gcDol, gcTheme, ps2Root, ps2Elf, pyFiles } = ev.data;
+  const { xbRoot, gcRoot, gcDol, gcTheme, gcWin, ps2Root, ps2Elf, pyFiles } = ev.data;
   try {
     const postProgress = (pct, label) => self.postMessage({ type: "progress", pct, label });
     const postLog = (msg, level = "info") => self.postMessage({ type: "log", msg, level });
@@ -31,6 +31,9 @@ self.onmessage = async (ev) => {
     }
     if (gcTheme) {
       pyodide.FS.writeFile("/work/gc/link_theme.adx", new Uint8Array(await gcTheme.arrayBuffer()));
+    }
+    if (gcWin) {
+      pyodide.FS.writeFile("/work/gc/link_win.adx", new Uint8Array(await gcWin.arrayBuffer()));
     }
     if (ps2Elf) {
       pyodide.FS.writeFile("/work/ps2/SLUS_206.43", new Uint8Array(await ps2Elf.arrayBuffer()));

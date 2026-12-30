@@ -6,7 +6,7 @@ extern "C" {
 
 bool SwitchModMenu_IsOpen(void);
 bool SwitchModMenu_GetUnlockAll(void);
-bool SwitchModMenu_GetNintendoLayout(void);
+int SwitchModMenu_GetButtonLayout(void); // 0 XBOX, 1 NINTENDO, 2 GAMECUBE
 bool SwitchModMenu_GetHdTextures(void);
 bool SwitchModMenu_HasHdTextures(void);
 bool SwitchModMenu_GetHdMipmaps(void);

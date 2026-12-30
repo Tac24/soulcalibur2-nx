@@ -47,9 +47,9 @@ bool g_grid_balanced = false; /* the grid laid out in rows of five (BalanceGrid)
 int g_hires_pictures = 20;    /* the Art Gallery's Hi-Res pictures (sc2_guest_hires_pictures) */
 bool g_guest_loaded[2];       /* Link, Heihachi in the guests' file (sc2_guest_loaded) */
 bool g_profile_item[2];       /* ... with their profile items, 48 and 49 (sc2_guest_profile_item) */
-/* the GameCube's music for Link (tools/guests/roster.py, LINK_THEME): its bytes, or none */
-constexpr uint32_t kLinkTheme = 526u;
-std::vector<uint8_t> g_link_theme;
+/* the GameCube's music for Link (tools/guests/roster.py, LINK_THEME and LINK_WIN): the bytes, or none */
+constexpr uint32_t kLinkMusic[2] = {526u, 527u};
+std::vector<uint8_t> g_link_music[2];
 bool g_boss_form[2];          /* ... with the final boss's form for each (sc2_guest_boss_form) */
 
 void Write(uint32_t address, const char *bytes, size_t length)
@@ -262,12 +262,14 @@ bool ApplyGuestRoster(const char *path)
             uint32_t length;
             picture[g] = Entry(f, ui, 345u + uint32_t(g), at, length) && length != 0u;
         }
-        uint64_t at;
-        uint32_t length;
-        g_link_theme.clear();
-        if (Entry(f, ui, kLinkTheme, at, length) && length != 0u && std::fseek(f, long(at), SEEK_SET) == 0) {
-            g_link_theme.resize(length);
-            if (std::fread(g_link_theme.data(), 1, length, f) != length) g_link_theme.clear();
+        for (int k = 0; k < 2; ++k) {
+            uint64_t at;
+            uint32_t length;
+            std::vector<uint8_t> &music = g_link_music[k];
+            music.clear();
+            if (!Entry(f, ui, kLinkMusic[k], at, length) || length == 0u || std::fseek(f, long(at), SEEK_SET) != 0) continue;
+            music.resize(length);
+            if (std::fread(music.data(), 1, length, f) != length) music.clear();
         }
     }
     /* (the final boss's form for each guest, /4 entries 7 and 23 + the form: Link's 9, Heihachi's 11, as on their
@@ -445,11 +447,14 @@ static uint16_t player_half(uint32_t player, uint32_t at)
     return value;
 }
 
-extern "C" const uint8_t *sc2_guest_link_theme(uint32_t *size)
+static const uint8_t *link_music(int which, uint32_t *size)
 {
-    *size = uint32_t(sc2::g_link_theme.size());
-    return sc2::g_link_theme.empty() ? nullptr : sc2::g_link_theme.data();
+    const std::vector<uint8_t> &music = sc2::g_link_music[which];
+    *size = uint32_t(music.size());
+    return music.empty() ? nullptr : music.data();
 }
+extern "C" const uint8_t *sc2_guest_link_theme(uint32_t *size) { return link_music(0, size); }
+extern "C" const uint8_t *sc2_guest_link_win(uint32_t *size) { return link_music(1, size); }
 
 extern "C" void sc2_guest_item_weapons(uint32_t player, uint32_t matrices)
 {

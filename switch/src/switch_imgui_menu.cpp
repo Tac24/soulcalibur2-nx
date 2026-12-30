@@ -70,7 +70,7 @@ bool SwitchImGui_Init(uint64_t font_tex_id, const uint8_t **out_rgba, int *out_w
 
 ImDrawData *SwitchImGui_BuildModMenu(
     bool unlock_all,
-    bool nintendo_layout,
+    int button_layout,
     bool hd_textures,
     bool hd_avail,
     bool hd_mipmaps,
@@ -158,9 +158,13 @@ ImDrawData *SwitchImGui_BuildModMenu(
         },
         {
             "Button Layout",
-            nintendo_layout ? "< NINTENDO >" : "< XBOX >",
+            button_layout == 2 ? "< GAMECUBE >" : (button_layout == 1 ? "< NINTENDO >" : "< XBOX >"),
             theme.accent,
-            "Swaps A/B in menus for Nintendo controllers while keeping Kick/Guard in combat."
+            button_layout == 2
+                ? "Fights: A horizontal, B guard, X kick, Y vertical, as on the GameCube. Menus: A confirms, B goes back."
+                : (button_layout == 1
+                    ? "Fights: Y horizontal, X vertical, A kick, B guard. Menus: A confirms, B goes back."
+                    : "Fights: Y horizontal, X vertical, A kick, B guard. Menus: B confirms, A goes back, as on the Xbox.")
         },
         {
             "HD Textures",

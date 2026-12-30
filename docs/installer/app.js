@@ -1,4 +1,4 @@
-import { DiscParsers } from "./xiso.js?v=20261230c";
+import { DiscParsers } from "./xiso.js?v=20261230d";
 import { loadTextureMap, planTexturePack, buildTextureDdsBytes } from "./tex_convert.js?v=20261118f";
 import { downloadZip } from "https://cdn.jsdelivr.net/npm/client-zip@2.4.5/+esm";
 
@@ -267,13 +267,14 @@ async function handleXboxInput(fileList) {
 }
 
 // ---- 2. Handle GameCube / PS2 Discs ----
-// The GameCube's music for Link (The Legend of Zelda's theme), bgm.afs track 66: tools/guests/roster.py puts it in
-// guests.olk. An AFS archive: 'AFS', u32 count, then u32 offset and size of each track.
-async function linkThemeBlob(bgm) {
-  const head = new DataView(await bgm.slice(0, 8 + 8 * 67).arrayBuffer());
-  if (head.byteLength < 8 + 8 * 67 || head.getUint32(0, false) !== 0x41465300 || head.getUint32(4, true) <= 66) return null;
-  const offset = head.getUint32(8 + 8 * 66, true);
-  return bgm.slice(offset, offset + head.getUint32(12 + 8 * 66, true));
+// The GameCube's music for Link, bgm.afs tracks 66 (The Legend of Zelda's theme) and 65 (when he wins):
+// tools/guests/roster.py puts them in guests.olk. An AFS archive: 'AFS', u32 count, then u32 offset and size of each.
+async function linkMusicBlob(bgm, track) {
+  const at = 8 + 8 * track;
+  const head = new DataView(await bgm.slice(0, at + 8).arrayBuffer());
+  if (head.byteLength < at + 8 || head.getUint32(0, false) !== 0x41465300 || head.getUint32(4, true) <= track) return null;
+  const offset = head.getUint32(at, true);
+  return bgm.slice(offset, offset + head.getUint32(at + 4, true));
 }
 
 async function handleGameCubeInput(fileList) {
@@ -299,8 +300,11 @@ async function handleGameCubeInput(fileList) {
       name: "boot.dol",
       blob: entries["boot.dol"].blob,
     };
-    state.gcTheme = entries["bgm.afs"] ? await linkThemeBlob(entries["bgm.afs"].blob) : null;
-    if (!state.gcTheme) log("The GameCube ISO's music was not found: Link's theme will be left out.", "warn");
+    const bgm = entries["bgm.afs"] ? entries["bgm.afs"].blob : null;
+    state.gcTheme = bgm ? await linkMusicBlob(bgm, 66) : null;
+    state.gcWin = bgm ? await linkMusicBlob(bgm, 65) : null;
+    if (state.gcTheme && state.gcWin) log("Link's theme and victory tune found.", "ok");
+    else log("The GameCube ISO's music was not found: Link's theme and victory tune will be left out.", "warn");
     state.guestsBlob = null;
     resetBuiltPackage();
     log("GameCube ISO ready to extract Link.", "ok");
@@ -398,7 +402,7 @@ async function buildGuestsIfNeeded() {
   );
 
   const guestsBlob = await new Promise((resolve, reject) => {
-    const worker = new Worker("./installer/guest_worker.js?v=20261230c");
+    const worker = new Worker("./installer/guest_worker.js?v=20261230d");
     worker.onmessage = (ev) => {
       const msg = ev.data;
       if (msg.type === "progress") {
@@ -422,6 +426,7 @@ async function buildGuestsIfNeeded() {
       gcRoot: hasGc ? state.gc["root.olk"].blob : null,
       gcDol: hasGc ? state.gc["boot.dol"].blob : null,
       gcTheme: hasGc ? state.gcTheme || null : null,
+      gcWin: hasGc ? state.gcWin || null : null,
       ps2Root: hasPs2 ? state.ps2["root.olk"].blob : null,
       ps2Elf: hasPs2 ? state.ps2["slus_206.43"].blob : null,
       pyFiles,
