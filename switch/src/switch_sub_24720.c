@@ -91,10 +91,18 @@ void sub_00024720(void)
 
             // 2. 4-plane frustum test (planes stored at 0x38C470 to 0x38C4B0)
             // Note: Soulcalibur II plane normals point OUTWARD, so an object is outside if dot > cr!
+            // The game's planes (0x22B40) are at 45 degrees on every side, enough for its 4:3 picture (43 to a side).
+            // Its 16:9 one (0x38F908) sees 49.5, and 51 in its right shape (widescreen_camera, d3d8_adapter.c), so
+            // what stood in the outer tenth of the picture was left out and blinked as the camera moved. There the
+            // two side planes are at 53.
             float p0_x = MEMF(0x38C470), p0_y = MEMF(0x38C474), p0_z = MEMF(0x38C478);
+            float p1_x = MEMF(0x38C480), p1_y = MEMF(0x38C484), p1_z = MEMF(0x38C488);
+            if (MEM8(0x38F908) != 0) {
+                p0_x = 0.6f; p0_y = 0.0f; p0_z = -0.8f;
+                p1_x = -0.6f; p1_y = 0.0f; p1_z = -0.8f;
+            }
             if (tx * p0_x + ty * p0_y + tz * p0_z > cr) { s_cull_culled_count++; g_esp += 4; return; }
 
-            float p1_x = MEMF(0x38C480), p1_y = MEMF(0x38C484), p1_z = MEMF(0x38C488);
             if (tx * p1_x + ty * p1_y + tz * p1_z > cr) { s_cull_culled_count++; g_esp += 4; return; }
 
             float p2_x = MEMF(0x38C490), p2_y = MEMF(0x38C494), p2_z = MEMF(0x38C498);

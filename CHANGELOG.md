@@ -3,6 +3,8 @@
 ## 0.8.1 (Switch, Tac24's fork)
 
 - **Inferno's own music** plays when he appears and fights in Arcade with Link, where Link's theme went on over it.
+- **The background no longer blinks at the sides** of a 16:9 fight as the camera moves, seen most in Inferno's stage: the
+  game left out what a 4:3 picture would not show.
 
 ## 0.8.0 (Switch, Tac24's fork)
 
