@@ -5,13 +5,13 @@
 # Soulcalibur II NX for Nintendo Switch
 
 [![Platform: Nintendo Switch](https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012.svg?logo=nintendoswitch&logoColor=white)](https://github.com/Tac24/soulcalibur2-nx/tree/all-fixes)
-[![Version: 0.7.10](https://img.shields.io/badge/Version-0.7.10-purple.svg)](CHANGELOG.md)
+[![Version: 0.8.0](https://img.shields.io/badge/Version-0.8.0-purple.svg)](CHANGELOG.md)
 [![Performance: 60 FPS](https://img.shields.io/badge/Performance-60%20FPS-brightgreen.svg)]()
 [![Resolution: 1080p Docked / 720p Handheld](https://img.shields.io/badge/Resolution-1080p%20%7C%20720p-blue.svg)]()
 [![Original port: markaurel13](https://img.shields.io/badge/Original%20port-markaurel13-orange.svg)](https://github.com/markaurel13/soulcalibur2-nx)
 [![This version: Tac24](https://img.shields.io/badge/This%20version-Tac24-orange.svg)](https://github.com/Tac24/soulcalibur2-nx)
 
-> **This is Tac24's version (0.7.10)** of [markaurel13's Soulcalibur II NX](https://github.com/markaurel13/soulcalibur2-nx), with fixes for the picture, the sound, the movies and the guest fighters, and GameCube-style buttons. It is separate from the original: please report problems with this version here, not there.
+> **This is Tac24's version (0.8.0)** of [markaurel13's Soulcalibur II NX](https://github.com/markaurel13/soulcalibur2-nx), with fixes for the picture, the sound, the movies and the guest fighters, and GameCube-style buttons. It is separate from the original: please report problems with this version here, not there.
 
 A high-performance native port of **Soulcalibur II** (Xbox NTSC-U) for the Nintendo Switch, built via static recompilation.
 
@@ -70,8 +70,13 @@ The full list is in the [changelog](CHANGELOG.md).
    - *(Optional)* Drop a compatible Dolphin **HD Textures Pack** archive (`.7z` / `.zip` / `.rar`) — unused textures are skipped and combined textures are converted automatically into `switch/soulcalibur2/textures/`.
    - Click **Build Switch Package** to generate `soulcalibur2_nx_package.zip` and extract it to the root of your Nintendo Switch microSD card (`sdmc:/`). *(In browsers without direct disk saving like Brave/Firefox, if HD Textures push the package over 1.85 GB, it will download `soulcalibur2_nx_package.zip` + `soulcalibur2_nx_textures.zip` separately — extract both to `sdmc:/`.)*
 
-2. **Install `soulcalibur2.nro`:**
-   - This version has no download: [build it from source](#%EF%B8%8F-building-from-source) with your own `Default.xbe`. *(The original port's own `soulcalibur2.nro`, without these changes, is on [its Releases page](https://github.com/markaurel13/soulcalibur2-nx/releases).)*
+2. **Make `soulcalibur2.nro` with the easy builder:**
+   - It is made on your computer from **your own** `Default.xbe`, because the program contains the game's code and can't be shared ready-made. You don't need to know how to program.
+   - Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (free for personal use) and start it.
+   - Make a new folder. Put your `Default.xbe` in it: it is in the package from step 1, in `switch/soulcalibur2/`.
+   - Save the builder in the same folder: **[Build-Windows.bat](https://github.com/Tac24/soulcalibur2-nx/raw/all-fixes/tools/easy-build/Build-Windows.bat)** for Windows, or **[build-mac-linux.sh](https://github.com/Tac24/soulcalibur2-nx/raw/all-fixes/tools/easy-build/build-mac-linux.sh)** for Mac and Linux. *(If the browser shows the text instead, right-click the link and choose **Save link as**.)*
+   - **Windows:** double-click `Build-Windows.bat`. **Mac and Linux:** open a terminal in the folder and run `sh build-mac-linux.sh`.
+   - Wait 20 minutes to an hour. `soulcalibur2.nro` appears in the folder. A Mac with an Apple chip takes longer.
    - Copy `soulcalibur2.nro` into `sdmc:/switch/soulcalibur2/`.
 
 Your microSD card directory structure should look like this:
@@ -80,7 +85,7 @@ Your microSD card directory structure should look like this:
 sdmc:/
 └── switch/
     └── soulcalibur2/
-        ├── soulcalibur2.nro        # The game for Nintendo Switch (built from source)
+        ├── soulcalibur2.nro        # The program (from the easy builder)
         ├── Default.xbe             # Original Xbox executable
         ├── guests.olk              # Combined game assets + Link & Heihachi (from Web Installer)
         ├── movie.afs               # FMV cutscenes
@@ -130,6 +135,8 @@ The rest is the same in every layout:
 ---
 
 ## 🛠️ Building from Source
+
+This is for changing the code. To play, use the [easy builder](#-installation-nintendo-switch) above.
 
 ### Prerequisites
 - [devkitPro](https://devkitpro.org/) with `devkitA64`, `libnx`, `deko3d`, `uam`, `cmake`, and `ninja`

@@ -1,0 +1,2 @@
+tools/easy-build/*.sh text eol=lf
+tools/easy-build/*.bat -text
