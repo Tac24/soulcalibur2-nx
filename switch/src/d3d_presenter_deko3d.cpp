@@ -982,6 +982,10 @@ struct HdTexProf {
     uint32_t pool_wraps = 0;
 };
 static HdTexProf g_hd_prof;
+/* HD textures put in the GPU's memory in one frame: past this the rest wait for the next ones, drawn with the disc's
+   meanwhile, so that a new fighter's do not all come at once (a hitch as the select screen changes one). */
+static constexpr uint32_t kHdBytesPerFrame = 4u * 1024u * 1024u;
+static uint32_t s_hd_bytes_in_frame = 0u;
 static uint32_t g_hd_slow_logs = 0;
 
 struct HdDdsEntry {
@@ -1394,7 +1398,7 @@ static uint32_t lookupOrUploadSingleTexture(
             if (!palettized || memcmp(ct.palette, pal_bytes, PALETTE_BYTES) == 0) {
                 if (ct.hd_pending && hd_active && ct.hd_key != 0u) {
                     uint64_t cur_gen = g_hd_loader.completedGen();
-                    if (cur_gen != ct.hd_pending_gen) {
+                    if (cur_gen != ct.hd_pending_gen && s_hd_bytes_in_frame < kHdBytesPerFrame) {
                         std::shared_ptr<const HdDdsEntry> entry;
                         bool still_pending = false;
                         uint64_t t_io0 = perfNow();
@@ -1410,6 +1414,7 @@ static uint32_t lookupOrUploadSingleTexture(
                                 uint64_t t_up1 = perfNow();
                                 g_hd_prof.up_ns += (t_up1 - t_up0);
                                 g_hd_prof.hd_hits++;
+                                s_hd_bytes_in_frame += (uint32_t)entry->rep.size;
                                 if (hd_slot != 0u) return hd_slot;
                             }
                         } else {
@@ -1476,12 +1481,16 @@ static uint32_t lookupOrUploadSingleTexture(
             bool ready = g_hd_loader.requestOrGet(hd_key, entry, is_pending);
             uint64_t t_io1 = perfNow();
             g_hd_prof.io_ns += (t_io1 - t_io0);
-            if (ready && entry) {
+            if (ready && entry && s_hd_bytes_in_frame >= kHdBytesPerFrame) {
+                pending_hd_key = hd_key;
+                pending_hd_gen = cur_gen - 1u; // (not cur_gen: asked for again in the next frame)
+            } else if (ready && entry) {
                 uint64_t t_up0 = perfNow();
                 uint32_t hd_slot = uploadHdReplacement(p, desc, fmt, palettized, pal_bytes, fp, h, hd_key, entry->rep);
                 uint64_t t_up1 = perfNow();
                 g_hd_prof.up_ns += (t_up1 - t_up0);
                 g_hd_prof.hd_hits++;
+                s_hd_bytes_in_frame += (uint32_t)entry->rep.size;
                 if (hd_slot != 0u) return hd_slot;
             } else if (is_pending) {
                 pending_hd_key = hd_key;
@@ -4746,8 +4755,8 @@ RecompD3dPresenterError d3d_backend_submit(
                 g_perf.block_ntread_ticks += nt_ticks;
                 g_perf.block_ntread_calls += nt_calls;
                 g_perf.block_ntread_bytes += nt_bytes;
-                if (wall > 384000ULL && presenter->draws_in_frame >= 100u &&
-                    g_perf.hitches_logged < 5u && s_total_pres_hitches < 50u) {
+                if (wall > 384000ULL && presenter->draws_in_frame >= 10u &&
+                    g_perf.hitches_logged < 5u && s_total_pres_hitches < 300u) {
                     auto& hr = g_perf.pending_hitches[g_perf.hitches_logged++];
                     ++s_total_pres_hitches;
                     hr.frame = presenter->frame_counter;
@@ -4829,8 +4838,8 @@ RecompD3dPresenterError d3d_backend_submit(
                 g_perf.pacing_misses_logged = 0;
                 for (uint32_t hi = 0; hi < g_perf.hitches_logged; ++hi) {
                     const auto& hr = g_perf.pending_hitches[hi];
-                    printf("[Hitch-Pres] frame=%u wall=%.2fms (guest_net=%.2fms [ntread=%.2fms(%u/%uKB)] backend=%.2fms [draw=%.2f vtx=%.2f tex=%.2f aud=%.2f wait=%.2f]) draws=%u tex_up=%u dyn_kb=%u\n",
-                           hr.frame, hr.wall_ms, hr.guest_ms, hr.ntread_ms, hr.ntread_calls, hr.ntread_kb, hr.back_ms,
+                    printf("[Hitch-Pres] scene=%u frame=%u wall=%.2fms (guest_net=%.2fms [ntread=%.2fms(%u/%uKB)] backend=%.2fms [draw=%.2f vtx=%.2f tex=%.2f aud=%.2f wait=%.2f]) draws=%u tex_up=%u dyn_kb=%u\n",
+                           sc2_scene, hr.frame, hr.wall_ms, hr.guest_ms, hr.ntread_ms, hr.ntread_calls, hr.ntread_kb, hr.back_ms,
                            hr.draw_ms, hr.vtx_ms, hr.tex_ms, hr.aud_ms, hr.wait_ms,
                            hr.draws, hr.tex_up, hr.dyn_kb);
                 }
@@ -4974,6 +4983,7 @@ RecompD3dPresenterError d3d_backend_submit(
         s_clears_in_frame = 0u;
         presenter->draws_in_frame = 0;
         presenter->tex_uploads_in_frame = 0;
+        s_hd_bytes_in_frame = 0u;
 
         SwitchAudio_FlushPending();
     }

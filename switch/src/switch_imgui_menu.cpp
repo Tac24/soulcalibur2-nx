@@ -158,13 +158,11 @@ ImDrawData *SwitchImGui_BuildModMenu(
         },
         {
             "Button Layout",
-            button_layout == 2 ? "< GAMECUBE >" : (button_layout == 1 ? "< NINTENDO >" : "< XBOX >"),
+            button_layout == 1 ? "< GAMECUBE >" : "< XBOX >",
             theme.accent,
-            button_layout == 2
+            button_layout == 1
                 ? "Fights: A horizontal, B guard, X kick, Y vertical, as on the GameCube. Menus: A confirms, B goes back."
-                : (button_layout == 1
-                    ? "Fights: Y horizontal, X vertical, A kick, B guard. Menus: A confirms, B goes back."
-                    : "Fights: Y horizontal, X vertical, A kick, B guard. Menus: B confirms, A goes back, as on the Xbox.")
+                : "Fights: Y horizontal, X vertical, A kick, B guard. Menus: B confirms, A goes back, as on the Xbox."
         },
         {
             "HD Textures",

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.5 (Switch, Tac24's fork)
+
+- **Character select is smoother when a costume changes**: only each fighter's first was loaded ahead; the others are now
+  too, with title override. HD textures of a new fighter come in over a few frames, not all in one.
+- **Button Layout** has GameCube and Xbox only. Nintendo, a mix of the two, is gone: it becomes GameCube.
+
 ## 0.7.4 (Switch, Tac24's fork)
 
 - **GameCube buttons** (Mod Menu, Button Layout): A horizontal, B guard, X kick and Y vertical in fights, and A to confirm

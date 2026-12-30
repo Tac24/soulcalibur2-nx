@@ -26,10 +26,10 @@ static const char *HD_TEXTURES_DIR = "sdmc:/switch/soulcalibur2/textures";
 static std::atomic<bool> s_mod_menu_open{false};
 static std::atomic<bool> s_mod_unlock_all{false};
 /* The face buttons. XBOX: by their places on the Xbox's pad (B guard, A kick, Y horizontal, X vertical), B to confirm.
-   NINTENDO: the same in fights, A to confirm in menus. GAMECUBE: A to confirm, and in fights each letter does what it
+   GAMECUBE: A to confirm, and in fights each letter does what it
    does on the GameCube: A horizontal, B guard, X kick, Y vertical. */
-enum { LAYOUT_XBOX, LAYOUT_NINTENDO, LAYOUT_GAMECUBE, LAYOUTS };
-static const char *const kLayoutNames[LAYOUTS] = { "XBOX", "NINTENDO", "GAMECUBE" };
+enum { LAYOUT_XBOX, LAYOUT_GAMECUBE, LAYOUTS };
+static const char *const kLayoutNames[LAYOUTS] = { "XBOX", "GAMECUBE" };
 static std::atomic<int> s_mod_button_layout{LAYOUT_GAMECUBE};
 static std::atomic<bool> s_mod_hd_textures{false};
 static std::atomic<bool> s_mod_hd_available{false};
@@ -133,8 +133,8 @@ static void loadOrCreateModConfig(void) {
         } else if (strncmp(line, "button_layout=", 14) == 0) {
             saw_layout = true;
             const char *p = line + 14;
-            layout = strncasecmp(p, "GAMECUBE", 8) == 0 ? LAYOUT_GAMECUBE
-                : (strncasecmp(p, "NINTENDO", 8) == 0 || p[0] == '1') ? LAYOUT_NINTENDO : LAYOUT_XBOX;
+            // (NINTENDO, of earlier versions: A to confirm, as GAMECUBE)
+            layout = strncasecmp(p, "XBOX", 4) == 0 || p[0] == '0' ? LAYOUT_XBOX : LAYOUT_GAMECUBE;
         } else if (strncmp(line, "hd_textures=", 12) == 0) {
             const char *p = line + 12;
             saw_hd_tex = true;
@@ -692,7 +692,7 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     static const u64 kMenus[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_Y, HidNpadButton_X };
     static const u64 kGameCube[4] = { HidNpadButton_B, HidNpadButton_X, HidNpadButton_A, HidNpadButton_Y };
     const int layout = s_mod_button_layout.load(std::memory_order_acquire);
-    const u64 *face = layout == LAYOUT_XBOX ? kPlaces : !in_fight ? kMenus : layout == LAYOUT_GAMECUBE ? kGameCube : kPlaces;
+    const u64 *face = layout == LAYOUT_XBOX ? kPlaces : in_fight ? kGameCube : kMenus;
     for (int i = 0; i < 4; ++i) {
         if (kHeld & face[i]) gamepad->analog_buttons[i] = 255;
     }

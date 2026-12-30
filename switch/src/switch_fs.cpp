@@ -137,22 +137,36 @@ public:
     bool isReady() const { return ready_.load(std::memory_order_acquire); }
 
     bool tryRead(uint64_t off, void *dst, uint32_t len) const {
-        if (!ready_.load(std::memory_order_acquire) || !dst || len == 0) return false;
+        if (!dst || len == 0) return false;
+        return (ready_.load(std::memory_order_acquire) && readFrom(cells_, off, dst, len)) ||
+               (more_ready_.load(std::memory_order_acquire) && readFrom(more_, off, dst, len));
+    }
+
+    /* The /4 entry (a character's slot) at an offset of the file, or -1 */
+    int entryAt(uint64_t off) const {
+        if (!table_ready_.load(std::memory_order_acquire)) return -1;
+        for (size_t i = 0; i < table_.size(); ++i) {
+            if (off >= table_[i].first && off < table_[i].first + table_[i].second) return (int)i;
+        }
+        return -1;
+    }
+
+private:
+    static bool readFrom(const std::vector<Cell> &cells, uint64_t off, void *dst, uint32_t len) {
         // Binary search by offset
-        size_t lo = 0, hi = cells_.size();
+        size_t lo = 0, hi = cells.size();
         while (lo < hi) {
             size_t mid = lo + (hi - lo) / 2u;
-            if (cells_[mid].offset <= off) lo = mid + 1u;
+            if (cells[mid].offset <= off) lo = mid + 1u;
             else hi = mid;
         }
         if (lo == 0) return false;
-        const Cell &c = cells_[lo - 1u];
+        const Cell &c = cells[lo - 1u];
         if (off < c.offset || off + (uint64_t)len > c.offset + (uint64_t)c.data.size()) return false;
         std::memcpy(dst, c.data.data() + (off - c.offset), len);
         return true;
     }
 
-private:
     static uint32_t readLe32(const uint8_t *p) {
         uint32_t v;
         std::memcpy(&v, p, 4);
@@ -200,51 +214,79 @@ private:
             return;
         }
 
-        std::vector<Cell> loaded;
-        uint32_t num_chars = (c4 - 46u) / 39u;
-        size_t total_bytes = 0;
-        uint64_t t0 = armGetSystemTick();
+        const uint64_t data4 = b4 + (uint64_t)h4;
+        table_.reserve(c4);
+        for (const auto &e : e4) table_.emplace_back(data4 + e.first, e.second);
+        table_ready_.store(true, std::memory_order_release);
 
-        for (uint32_t b = 0; b < num_chars && !stop_; ++b) {
-            uint32_t base_ci = 46u + 39u * b;
-            uint32_t use_k = (e4[base_ci + 8u].second > 0u) ? 8u : 0u;
-            uint32_t off = e4[base_ci + use_k].first;
-            uint32_t sz = e4[base_ci + use_k].second;
-            if (sz == 0u) continue;
-            uint32_t aligned_sz = (sz + 2047u) & ~2047u;
-
-            Cell cell;
-            cell.offset = b4 + (uint64_t)h4 + (uint64_t)off;
-            cell.size = aligned_sz;
-            cell.data.resize(aligned_sz);
-
-            if (std::fseek(f, (long)cell.offset, SEEK_SET) != 0) continue;
-            static constexpr size_t kChunk = 131072u; // 128 KB chunks to avoid starving game I/O
-            size_t got_tot = 0;
-            while (!stop_ && got_tot < aligned_sz) {
-                size_t want = std::min(kChunk, (size_t)aligned_sz - got_tot);
-                size_t got = std::fread(cell.data.data() + got_tot, 1, want, f);
-                if (got == 0) break;
-                got_tot += got;
-                svcSleepThread(500000ULL); // 0.5 ms yield
-            }
-            if (got_tot >= sz) {
-                cell.data.resize(got_tot);
-                total_bytes += got_tot;
-                loaded.push_back(std::move(cell));
-            }
+        // Every character's first costume as the select screen shows it (slot 8, or 0 without one), then, with the whole
+        // console's memory (title override), the others (the slots after it), which the screen loads as they are chosen.
+        load(f, data4, c4, e4, 0u, 1u, cells_);
+        if (stop_ || cells_.empty()) { std::fclose(f); return; }
+        ready_.store(true, std::memory_order_release);
+        u64 memory = 0;
+        svcGetInfo(&memory, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
+        if (memory >= 2048ull * 1024ull * 1024ull) {
+            load(f, data4, c4, e4, 1u, 4u, more_);
+            if (!stop_) more_ready_.store(true, std::memory_order_release);
+        } else {
+            printf("[OlkSelectCache] %llu MB for this program: other costumes not preloaded (title override gives more)\n",
+                   (unsigned long long)(memory / (1024u * 1024u)));
         }
         std::fclose(f);
+    }
 
-        if (!stop_ && !loaded.empty()) {
-            std::sort(loaded.begin(), loaded.end(), [](const Cell &a, const Cell &b) {
-                return a.offset < b.offset;
-            });
-            cells_.swap(loaded);
-            ready_.store(true, std::memory_order_release);
-            double sec = (double)(armGetSystemTick() - t0) / 19200000.0;
-            printf("[OlkSelectCache] Preloaded %zu character select cells (%.2f MB) in %.2fs\n",
-                   cells_.size(), (double)total_bytes / (1024.0 * 1024.0), sec);
+    /* Costumes `first` up to `last` (not included) of every character into `out`, sorted by offset. */
+    void load(FILE *f, uint64_t data4, uint32_t c4, const std::vector<std::pair<uint32_t, uint32_t>> &e4,
+              uint32_t first, uint32_t last, std::vector<Cell> &out) {
+        std::vector<Cell> loaded;
+        const uint32_t num_chars = (c4 - 46u) / 39u;
+        size_t total_bytes = 0;
+        const uint64_t t0 = armGetSystemTick();
+        for (uint32_t b = 0; b < num_chars && !stop_; ++b) {
+            const uint32_t base_ci = 46u + 39u * b;
+            const uint32_t use_k = (e4[base_ci + 8u].second > 0u) ? 8u : 0u;
+            for (uint32_t costume = first; costume < last && !stop_; ++costume) {
+                const uint32_t off = e4[base_ci + use_k + costume].first;
+                const uint32_t sz = e4[base_ci + use_k + costume].second;
+                if (sz == 0u) continue;
+                const uint32_t aligned_sz = (sz + 2047u) & ~2047u;
+
+                Cell cell;
+                cell.offset = data4 + (uint64_t)off;
+                cell.size = aligned_sz;
+                cell.data.resize(aligned_sz);
+                if (std::fseek(f, (long)cell.offset, SEEK_SET) != 0) continue;
+                static constexpr size_t kChunk = 131072u; // 128 KB chunks to avoid starving game I/O
+                size_t got_tot = 0;
+                while (!stop_ && got_tot < aligned_sz) {
+                    if (first != 0u) waitForGame();
+                    const size_t want = std::min(kChunk, (size_t)aligned_sz - got_tot);
+                    const size_t got = std::fread(cell.data.data() + got_tot, 1, want, f);
+                    if (got == 0) break;
+                    got_tot += got;
+                    svcSleepThread(500000ULL); // 0.5 ms yield
+                }
+                if (got_tot >= sz) {
+                    cell.data.resize(got_tot);
+                    total_bytes += got_tot;
+                    loaded.push_back(std::move(cell));
+                }
+            }
+        }
+        if (stop_) return;
+        std::sort(loaded.begin(), loaded.end(), [](const Cell &a, const Cell &b) { return a.offset < b.offset; });
+        out.swap(loaded);
+        printf("[OlkSelectCache] Preloaded %zu costumes (%u to %u; %.2f MB) in %.2fs\n", out.size(), first, last - 1u,
+               (double)total_bytes / (1024.0 * 1024.0), (double)(armGetSystemTick() - t0) / 19200000.0);
+    }
+
+    /* The game's own reads first: until it has read nothing for 50 ms. */
+    void waitForGame() const {
+        while (!stop_) {
+            const uint64_t last = s_last_disc_io_tick.load(std::memory_order_acquire), now = armGetSystemTick();
+            if (now >= last && now - last >= 960000ULL) return;
+            svcSleepThread(5000000ULL);
         }
     }
 
@@ -254,6 +296,10 @@ private:
     std::atomic<bool> ready_{false};
     std::thread worker_;
     std::vector<Cell> cells_;
+    std::vector<Cell> more_;
+    std::atomic<bool> more_ready_{false};
+    std::vector<std::pair<uint64_t, uint32_t>> table_; // /4's entries: where in the file, and their size
+    std::atomic<bool> table_ready_{false};
 };
 
 OlkSelectCache g_select_cache;
@@ -337,11 +383,22 @@ int __wrap_ReadFile(
         s_last_disc_io_tick.store(armGetSystemTick(), std::memory_order_release);
     }
 
+    const off_t read_at = is_olk && !lpOverlapped && hFile != nullptr && hFile != (void *)(intptr_t)-1
+        ? lseek(*(const int *)hFile, 0, SEEK_CUR) : (off_t)-1;
     uint64_t t0 = is_olk ? armGetSystemTick() : 0;
     int ok = __real_ReadFile(hFile, lpBuffer, nNumberOfBytesToRead, lpNumberOfBytesRead, lpOverlapped);
     if (is_olk) {
         uint64_t dt = armGetSystemTick() - t0;
         uint32_t got = (ok && lpNumberOfBytesRead) ? *lpNumberOfBytesRead : 0u;
+        // (what a hitch waited for: slot n of character k is /4 entry 46 + 39k + n)
+        static std::atomic<uint32_t> s_slow_reads{0};
+        if (dt > 76800ULL && read_at >= 0 && s_slow_reads.fetch_add(1, std::memory_order_relaxed) < 400u) {
+            const int entry = g_select_cache.entryAt((uint64_t)read_at);
+            printf("[SlowRead] scene=%u %.1fms %uKB at %llu", sc2_scene, (double)dt / 19200.0, got / 1024u,
+                   (unsigned long long)read_at);
+            if (entry >= 46) printf(" /4/%d: character block %d, slot %d\n", entry, (entry - 46) / 39, (entry - 46) % 39);
+            else printf(entry >= 0 ? " /4/%d\n" : " (entry %d)\n", entry);
+        }
         s_olk_ticks.fetch_add(dt, std::memory_order_relaxed);
         s_olk_calls.fetch_add(1, std::memory_order_relaxed);
         s_olk_bytes.fetch_add((uint64_t)got, std::memory_order_relaxed);
