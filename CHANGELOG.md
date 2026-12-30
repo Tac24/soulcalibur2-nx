@@ -5,6 +5,10 @@
 - **Fill Screen** (Switch, Mod Menu, on by default): the black bars at the top and bottom of the picture are gone, and it
   fills the screen's height as on the GameCube and PS2. Off, the picture is as the Xbox shows it.
 - **Widescreen fights in their right shape**: the game's own 16:9 mode drew them about 6% too wide.
+- **Picture Shape** (Switch, Mod Menu): **16:9 Fights** (the default) shows the fights 16:9 with their life bars and text in
+  the right shape, and the menus, select screens and movies 4:3, black at the sides, where they were a third too wide.
+  **Stretched** has the menus fill the width as before; **4:3** shows the whole game as on a 4:3 television.
+- **After a match, the next screen's background no longer shows** while the game loads: the last frame stays.
 
 ## 0.4.0-beta.1
 

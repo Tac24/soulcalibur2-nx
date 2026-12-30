@@ -18,5 +18,6 @@ ImDrawData *SwitchImGui_BuildModMenu(
     int aniso_level,
     int msaa_level,
     bool fill_screen,
+    int picture_shape,
     int cursor,
     bool applied);

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "d3d8_adapter.h"
+#include "sc2_crossfade.h"
 #include "d3d8_state_adapter.h"
 #include "d3d8_resource_adapter.h"
 #include "d3d_card_model.h"
@@ -677,20 +678,57 @@ static void clear(void)
     recomp_runtime.registers.esp = entry + 28u;
 }
 
-/* The game's 16:9 camera in its right shape. 0x29100 makes the camera every frame from a horizontal scale of 0.854957
-   (0x177110, read there alone) and a vertical one of 1.397421: 0.612 of the vertical, where the 4:3 game has 0.77 and
-   the same picture shown 16:9 needs 0.77 x 3/4, so the fights came out 6% too wide. Set at the source, before each
-   frame, so the matrices the game makes its fighters' composites and effects from have it too. Only in the fights
-   (scene [0x398700] 7, but for its versus screen, step [0x398942] 2) and the attract mode's profiles (9): the select
-   screens' models stand among 2D laid out for the game's own. (After tmcleroy/soulcalibur2-recomp's
-   follow_frame_shape.) */
-static void widescreen_camera(void)
+/* The shape the frames are shown in (d3d8_adapter.h, SC2_PICTURE_*). The Switch's presenter shows a frame 4:3 when its
+   present says so (RECOMP_PRESENT_NARROW); the shared presenters here do not. */
+#ifdef __SWITCH__
+int sc2_picture_shape = SC2_PICTURE_WIDE_FIGHTS;
+#else
+int sc2_picture_shape = SC2_PICTURE_STRETCHED;
+#endif
+
+/* SC2's 16:9 mode in its fights only (after tmcleroy/soulcalibur2-recomp). The game lays its menus and screens out on
+   640x480, so outside a fight (scene [0x398700] 7, but for its versus screen, step [0x398942] 2) and the attract
+   mode's fighter profiles (9), which are 3D across the picture, a frame is shown 4:3, black at the sides. Decided at
+   each Swap for the frame drawn after it. */
+static bool frame_wide = true;
+static bool shown_narrow;   /* the frame shown last was shown 4:3 */
+
+static bool wide_mode(void) { return *(const uint8_t *)recomp_memory(0x0038f908u, 1u) != 0u; }
+
+static bool scene_wide(void)
 {
-    if (*(const uint8_t *)recomp_memory(0x0038f908u, 1u) == 0u) return;   /* (not the 16:9 mode) */
     const uint32_t scene = *recomp_memory_u32(0x00398700u);
-    const bool fight = (scene == 7u && *(const int16_t *)recomp_memory(0x00398942u, 2u) != 2) || scene == 9u;
-    const float horizontal = fight ? 1.397421f * 0.77f * 0.75f : 0.854957f;
+    return (scene == 7u && *(const int16_t *)recomp_memory(0x00398942u, 2u) != 2) || scene == 9u;
+}
+
+bool sc2_frame_narrow(void) { return !frame_wide; }
+
+bool sc2_frame_narrow_2d(void)
+{
+    return frame_wide && sc2_picture_shape == SC2_PICTURE_WIDE_FIGHTS && wide_mode();
+}
+
+/* What the game's own 16:9 mode narrows, set to the shape the next frame is shown in, at the source, so that the
+   matrices the game makes its fighters' composites and effects from have it too:
+   - its camera, which 0x29100 makes every frame from a horizontal scale of 0.854957 (0x177110, read there alone) and
+     a vertical one of 1.397421: 0.612 of the vertical, where the 4:3 game has 0.77 and the same picture shown 16:9
+     needs 0.77 x 3/4, so the fights came out 6% too wide;
+   - its sprites (all that ask 0x20250), by 0.806 about the middle, by the 2D layer's widescreen byte ([0x38E570] +
+     0x4C, copied at boot from 0x38F908): off where the 2D has its shape already. */
+static void follow_frame_shape(void)
+{
+    if (!wide_mode()) {
+        frame_wide = true;
+        return;
+    }
+    const bool wide = scene_wide();
+    const bool stretched = sc2_picture_shape == SC2_PICTURE_STRETCHED;
+    frame_wide = stretched || (wide && sc2_picture_shape == SC2_PICTURE_WIDE_FIGHTS);
+    const float right = 1.397421f * 0.77f;
+    const float horizontal = !frame_wide ? right : wide ? right * 0.75f : 0.854957f;
     recomp_guest_store(0x00177110u, &horizontal, sizeof horizontal);
+    const uint32_t layer = *recomp_memory_u32(0x0038e570u);
+    if (layer != 0u) *(uint8_t *)recomp_memory(layer + 0x4cu, 1u) = stretched ? 1u : 0u;
 }
 
 static void swap(void)
@@ -712,8 +750,11 @@ static void swap(void)
     if (!sc2_fast_forward) recomp_d3d_wait_present();
     /* (clean view, the HUD hidden: a match's letterbox left off, the picture filling the window) */
     recomp_d3d_present_crop = recomp_scene_freeze_overlay_hidden() ? letterbox_share : 0.0f;
+    /* (a Swap that keeps the shown frame, while the game loads, keeps it at the shape it was shown at) */
+    if (!result.command.data.present.keep_shown) shown_narrow = sc2_frame_narrow();
+    if (shown_narrow) result.command.data.present.effective_flags |= RECOMP_PRESENT_NARROW;
     recomp_d3d8_submit(&result.command);
-    widescreen_camera();
+    follow_frame_shape();
     back_buffer_displayed = true;
     back_buffer_saved = false;
     if (display_mode_pending) {
@@ -947,6 +988,7 @@ static void copy_rects(void)
             memcpy(command.data.copy_rect.source, r, 16u);
             if (points != 0u) memcpy(command.data.copy_rect.point, recomp_memory(points + i * 8u, 8u), 8u);
             else memcpy(command.data.copy_rect.point, r, 8u);
+            sc2_crossfade_copied(target.data, front ? shown_narrow : sc2_frame_narrow());
             recomp_d3d8_submit(&command);
         }
         bound = true;

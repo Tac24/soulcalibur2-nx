@@ -305,6 +305,7 @@
 0x00372df8 0x00384a38 data             # runner.cpp:197
 0x00373f80 0x00385bc8 data             # runner.cpp:213
 0x00382010 keep keep             # dsound_buffer_adapter.c:568
+0x0038e570 0x003a01b0 data             # d3d8_adapter.c:754
 0x0038f908 0x003a1548 data             # d3d8_adapter.c:755
 0x0038fac4 0x003a1704 data             # runner.cpp:214
 0x0038fb40 0x003a1780 data-between     # runner.cpp:214

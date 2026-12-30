@@ -8,6 +8,7 @@
 #include "switch_watchdog.h"
 #include "switch_core_manager.h"
 #include "switch_mod_menu.h"
+#include "d3d8_adapter.h"
 #include "switch_imgui_menu.h"
 #include "imgui.h"
 #include "d3d_texture_replace.h"
@@ -2086,6 +2087,35 @@ static void presentCurrentImage(RecompD3dPresenter *p) {
     dkQueuePresentImage(p->queue, p->swapchain, p->current_slot);
 }
 
+static bool s_last_presented_narrow = false; // the image shown last is a 4:3 picture, black at its sides
+
+/* The part of the width a 4:3 picture takes in the middle of the 16:9 image. */
+static DkImageRect narrowRect(const RecompD3dPresenter *p) {
+    const uint32_t w = p->width * 3u / 4u;
+    return DkImageRect{ (p->width - w) / 2u, 0, 0, w, p->height, 1 };
+}
+
+/* The finished image as a 4:3 picture: drawn over the whole width, it is put 3/4 as wide in the middle, with black at
+   its sides. What is copied from it later (last_presented_slot) comes from there. */
+static void narrowCurrentImage(RecompD3dPresenter *p, DkCmdBuf cmd) {
+    const DkImageRect full = { 0, 0, 0, p->width, p->height, 1 }, middle = narrowRect(p);
+    dkCmdBufBindRenderTargets(cmd, nullptr, 0, nullptr);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+    dkCmdBufBlitImage(cmd, &p->framebuffer_views[p->current_slot], &full, &p->backbuffer_snap_view, &full,
+                      DkBlitFlag_FilterNearest, 0);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+    dkCmdBufBlitImage(cmd, &p->backbuffer_snap_view, &full, &p->framebuffer_views[p->current_slot], &middle,
+                      DkBlitFlag_FilterLinear, 0);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+    dkCmdBufBindRenderTargets(cmd, &p->target_ptrs[p->current_slot], 1, nullptr);
+    const DkScissor sides[2] = { { 0, 0, middle.x, p->height },
+                                 { middle.x + middle.width, 0, p->width - middle.x - middle.width, p->height } };
+    for (const DkScissor &side : sides) {
+        dkCmdBufSetScissors(cmd, 0, &side, 1);
+        dkCmdBufClearColorFloat(cmd, 0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+}
+
 static void destroyMsaaAndDepth(RecompD3dPresenter *p) {
     if (!p) return;
     if (p->block_depth) {
@@ -3027,6 +3057,7 @@ static void drawModMenuOverlay(RecompD3dPresenter *p, DkCmdBuf cmd) {
         SwitchModMenu_GetAnisoLevel(),
         SwitchModMenu_GetMsaaLevelUi(),
         SwitchModMenu_GetFillScreen(),
+        SwitchModMenu_GetPictureShape(),
         SwitchModMenu_GetCursor(),
         SwitchModMenu_WasApplied());
     if (!dd || dd->TotalVtxCount <= 0 || dd->TotalIdxCount <= 0) return;
@@ -3341,8 +3372,10 @@ RecompD3dPresenterError d3d_backend_submit(
                 DkCmdBuf ccmd = presenter->cmdbuf[cslot];
                 DkImageRect rect = { 0, 0, 0, presenter->width, presenter->height, 1 };
                 dkCmdBufBarrier(ccmd, DkBarrier_Full, DkInvalidateFlags_Image);
-                dkCmdBufBlitImage(ccmd, &presenter->framebuffer_views[presenter->last_presented_slot], &rect,
-                                  &presenter->backbuffer_snap_view, &rect, DkBlitFlag_FilterNearest, 0);
+                const DkImageRect shown = s_last_presented_narrow ? narrowRect(presenter) : rect;
+                dkCmdBufBlitImage(ccmd, &presenter->framebuffer_views[presenter->last_presented_slot], &shown,
+                                  &presenter->backbuffer_snap_view, &rect,
+                                  s_last_presented_narrow ? DkBlitFlag_FilterLinear : DkBlitFlag_FilterNearest, 0);
                 dkCmdBufBarrier(ccmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
                 return MAX_TEX_CACHE + 1;
             }
@@ -4309,6 +4342,11 @@ RecompD3dPresenterError d3d_backend_submit(
                 uint32_t sy = (uint32_t)t * presenter->height / presenter->guest_height;
                 uint32_t sw = (uint32_t)(r - l) * presenter->width / presenter->guest_width;
                 uint32_t sh = (uint32_t)(b - t) * presenter->height / presenter->guest_height;
+                if (cr.from_previous_frame && s_last_presented_narrow) { // (its picture is the image's middle)
+                    const DkImageRect shown = narrowRect(presenter);
+                    sx = shown.x + sx * shown.width / presenter->width;
+                    sw = sw * shown.width / presenter->width;
+                }
                 uint32_t slot = presenter->cur_cmd_slot;
                 DkCmdBuf cmd = presenter->cmdbuf[slot];
                 DkImageRect srcRect = { sx, sy, 0, sw, sh, 1 };
@@ -4364,7 +4402,12 @@ RecompD3dPresenterError d3d_backend_submit(
                                         presenter->draws_in_frame * 2u < s_prev_draws_in_frame &&
                                         presenter->last_presented_slot >= 0 &&
                                         presenter->last_presented_slot != presenter->current_slot);
-        if (hold_prev_on_drop ||
+        // A Swap that keeps the shown frame (the game loading): what is in the back buffer is the next scene's
+        // first drawing, which the Xbox never shows.
+        const bool keep_shown = command->data.present.keep_shown && presenter->last_presented_slot >= 0 &&
+                                presenter->last_presented_slot != presenter->current_slot;
+        bool narrow = (command->data.present.effective_flags & RECOMP_PRESENT_NARROW) != 0u;
+        if (keep_shown || hold_prev_on_drop ||
             (presenter->draws_in_frame == 0u &&
              (s_clears_in_frame == 0u || (s_cur_clear_color & 0x00FFFFFFu) != 0u))) {
             if (presenter->last_presented_slot >= 0 &&
@@ -4375,6 +4418,7 @@ RecompD3dPresenterError d3d_backend_submit(
                                   &presenter->framebuffer_views[presenter->current_slot], &full_rect,
                                   DkBlitFlag_FilterNearest, 0);
                 dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+                narrow = s_last_presented_narrow; // (as it was shown, and in that shape already)
             } else {
                 dkCmdBufBindRenderTargets(cmd, &presenter->target_ptrs[presenter->current_slot], 1, nullptr);
                 DkScissor full_sc = { 0, 0, presenter->width, presenter->height };
@@ -4383,7 +4427,9 @@ RecompD3dPresenterError d3d_backend_submit(
             }
         } else {
             resolveMsaaToSwapchain(presenter, cmd);
+            if (narrow) narrowCurrentImage(presenter, cmd);
         }
+        s_last_presented_narrow = narrow;
 
         if (Switch_IsFpsOverlayEnabled()) {
             drawFpsOverlay(presenter, cmd, s_overlay_fps, s_overlay_ms);
