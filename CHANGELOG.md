@@ -1,11 +1,5 @@
 # Changelog
 
-## 0.8.1 (Switch, Tac24's fork)
-
-- **Inferno's own music** plays when he appears and fights in Arcade with Link, where Link's theme went on over it.
-- **The background no longer blinks at the sides** of a 16:9 fight as the camera moves, seen most in Inferno's stage: the
-  game left out what a 4:3 picture would not show.
-
 ## 0.8.0 (Switch, Tac24's fork)
 
 - **Character select no longer stutters** when changing fighters or costumes: `guests.olk` stays open, where opening it
@@ -15,6 +9,9 @@
   longer altered.
 - **The easy builder** (tools/easy-build): makes `soulcalibur2.nro` from your own `Default.xbe` with one file to start, on
   Windows, Mac or Linux.
+- **Inferno's own music** plays when he appears and fights in Arcade with Link, where Link's theme went on over it.
+- **The background no longer blinks at the sides** of a 16:9 fight as the camera moves, seen most in Inferno's stage: the
+  game left out what a 4:3 picture would not show.
 
 ## 0.7.0 (Switch, Tac24's fork)
 
