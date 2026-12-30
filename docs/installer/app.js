@@ -2,9 +2,9 @@ import { DiscParsers } from "./xiso.js?v=20261115m";
 import { loadTextureMap, planTexturePack, buildTextureDdsBytes } from "./tex_convert.js?v=20261118f";
 import { downloadZip } from "https://cdn.jsdelivr.net/npm/client-zip@2.4.5/+esm";
 
-const REPO_OWNER = "markaurel13";
+const REPO_OWNER = "Tac24";
 const REPO_NAME = "soulcalibur2-nx";
-const REPO_BRANCH = "switch-port";
+const REPO_BRANCH = "all-fixes";
 
 const GUEST_PY_FILES = [
   "build_guest.py",
