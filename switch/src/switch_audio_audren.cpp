@@ -13,12 +13,14 @@ static constexpr int MAX_HW_VOICES = 32;
 static constexpr int WAVEBUFS_PER_VOICE = 8;
 static constexpr size_t PER_WAVEBUF_BYTES = 20480; // 5120 stereo 16-bit samples (~106 ms at 48 kHz)
 static constexpr size_t WAVEBUF_POOL_SIZE = MAX_HW_VOICES * WAVEBUFS_PER_VOICE * PER_WAVEBUF_BYTES; // ~3.9 MB
-static constexpr uint32_t STAGING_CAP_FRAMES = 4096; // 4096 frames * 4 bytes = 16384 bytes <= PER_WAVEBUF_BYTES
+static constexpr uint32_t STAGING_CAP_FRAMES = 5120; // 5120 frames * 4 bytes = 20480 bytes = PER_WAVEBUF_BYTES
 
 struct HwVoiceState {
     bool active = false;
     bool was_playing = false;
     bool has_prev_sample = false;
+    bool dropped = false;  // samples were left out before the next ones
+    bool draining = false; // its buffer has let go of it: it plays what it still has, then is free
     uint32_t guest_slot = 0xFFFFFFFFu;
     uint32_t base_sample_rate = 0;
     uint32_t sample_rate = 0;
@@ -252,10 +254,11 @@ static bool commitVoiceStaging(int hw_idx) {
         return false;
     }
 
-    // When a voice starts (or restarts after an underrun) with an empty queue, prepend a small
-    // ~10 ms silent pre-roll WaveBuf so 16-22 ms frame jitter never starves Audren before the next submit.
+    // The game hands its sound over once a frame. A voice with nothing queued starts with silence, so that with the
+    // first samples it holds two frames' worth and a frame that takes a little longer leaves no hole.
     uint32_t queued_added = 0;
-    if (active_wbs == 0 && !audrvVoiceIsPlaying(&s_drv, hw_idx)) {
+    const uint32_t reserve_frames = v.sample_rate / 30u;
+    if (active_wbs == 0 && !audrvVoiceIsPlaying(&s_drv, hw_idx) && num_frames < reserve_frames && !v.draining) {
         int pre_idx = -1;
         for (int w = 0; w < WAVEBUFS_PER_VOICE; ++w) {
             if (w == wb_idx) continue;
@@ -266,7 +269,7 @@ static bool commitVoiceStaging(int hw_idx) {
             }
         }
         if (pre_idx >= 0) {
-            uint32_t pre_frames = std::clamp(v.sample_rate / 60u, 96u, 512u);
+            uint32_t pre_frames = std::max(reserve_frames - num_frames, 96u);
             size_t pre_bytes = (size_t)pre_frames * dst_ch * sizeof(int16_t);
             size_t pre_aligned = (pre_bytes + 63u) & ~size_t(63u);
             if (pre_aligned <= PER_WAVEBUF_BYTES) {
@@ -400,6 +403,7 @@ static int acquireHwVoice(uint32_t guest_slot, uint32_t sample_rate, uint32_t ds
             s_hw_voices[chosen].active = false;
             s_hw_voices[chosen].was_playing = false;
             s_hw_voices[chosen].has_prev_sample = false;
+            s_hw_voices[chosen].draining = false;
         }
     }
 
@@ -422,6 +426,8 @@ static int acquireHwVoice(uint32_t guest_slot, uint32_t sample_rate, uint32_t ds
         v.active = true;
         v.was_playing = true;
         v.has_prev_sample = false;
+        v.dropped = false;
+        v.draining = false;
         v.last_submit_tick = 0;
         v.guest_slot = guest_slot;
         v.base_sample_rate = rate;
@@ -490,6 +496,14 @@ static void flushAudioInternal(void) {
         if (s_hw_voices[i].staging_frames > 0 && wbs_before < 4) {
             commitVoiceStaging(i);
             wbs_before = countActiveWavebufs(s_hw_voices[i]);
+        }
+        if (s_hw_voices[i].draining && wbs_before == 0 && s_hw_voices[i].staging_frames == 0) {
+            audrvVoiceStop(&s_drv, i);
+            audrvVoiceDrop(&s_drv, i);
+            s_hw_voices[i].active = false;
+            s_hw_voices[i].draining = false;
+            s_hw_voices[i].was_playing = false;
+            continue;
         }
         bool playing = audrvVoiceIsPlaying(&s_drv, i);
         if (!playing && s_hw_voices[i].was_playing && wbs_before == 0 && s_hw_voices[i].staging_frames == 0) {
@@ -693,6 +707,11 @@ void recomp_audio_output_reset_voice(uint32_t slot) {
         if (s_hw_voices[i].active && s_hw_voices[i].guest_slot == slot) {
             if (countActiveWavebufs(s_hw_voices[i]) > 0 || s_hw_voices[i].staging_frames > 0) {
                 ++s_adiag.resets_playing;
+                // To the game all of this has been heard: it plays out rather than being cut off, which took the end
+                // of every short sound. The buffer's next sound gets another voice.
+                s_hw_voices[i].draining = true;
+                s_hw_voices[i].guest_slot = 0xFFFFFFFFu;
+                break;
             }
             audrvVoiceStop(&s_drv, i);
             audrvVoiceDrop(&s_drv, i);
@@ -834,10 +853,13 @@ void recomp_audio_output_submit(
     while (frame_cursor < num_frames) {
         uint32_t space = STAGING_CAP_FRAMES - v.staging_frames;
         if (space == 0) {
+            // (after a long frame the queue's state is an old one: ask again before leaving anything out)
+            if (countActiveWavebufs(v) >= 4) perfAudrvUpdate();
             if (!commitVoiceStaging(hw_idx)) {
                 // Staging buffer and wavebufs are full; skip remaining frames to avoid blocking
                 uint32_t drop_f = num_frames - frame_cursor;
                 s_adiag.pcm_drop_frames += drop_f;
+                v.dropped = true;
                 AUDIO_WARN_THROTTLED("pcm_drop slot=%u hw=%d dropped=%u rate=%u", slot, hw_idx, drop_f, sample_rate);
                 break;
             }
@@ -895,9 +917,9 @@ void recomp_audio_output_submit(
                                countActiveWavebufs(v), v.staging_frames, sample_rate);
                     }
                 }
-                // De-click only after real submit gaps (> 5ms) with a tiny 8-sample ramp
-                // so continuous 40-sample bursts (gap=0..2.8ms) keep their sharp transient.
-                if (vgap > 5.0 && j > 1500) {
+                // A tiny 8-sample ramp where samples were left out. Everything else follows on from the last piece, as
+                // loud as the step may be, and is not to be touched.
+                if (v.dropped && j > 1500) {
                     uint32_t ramp = std::min(8u, chunk_frames);
                     for (uint32_t f = 0; f < ramp; ++f) {
                         float a = (float)(f + 1u) / (float)(ramp + 1u);
@@ -914,6 +936,7 @@ void recomp_audio_output_submit(
             v.prev_sample_l = dst[last_off];
             v.prev_sample_r = (dst_ch >= 2) ? dst[last_off + 1] : dst[last_off];
             v.has_prev_sample = true;
+            v.dropped = false;
         }
 
         {

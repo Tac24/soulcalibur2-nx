@@ -7,6 +7,9 @@
 - **Character select**: `guests.olk` is kept open between fighters and costumes. Opening it again for each took 40 to 130 ms
   of the SD card's time, the stutter when changing them.
 - **"X: Change Costume"** again: 0.7.9's prompt still showed Y, which the game has a second number for.
+- **Sound**: short sounds (the menus' above all) no longer break up or lose their ends. A voice keeps two frames' worth
+  in hand rather than one or less, plays out what it has when the game is done with it, and loud sounds are no longer
+  smoothed at every frame.
 
 ## 0.7.9 (Switch, Tac24's fork)
 
