@@ -3,6 +3,7 @@
 #include "sc2_shaders.h"
 #include "sc2_ff_shaders.h"
 #include "sc2_ff_vsh_shader.h"
+#include "sc2_gamma_shaders.h"
 #include "switch_tex_xform.h"
 #include "font8x8.h"
 #include "switch_watchdog.h"
@@ -207,6 +208,7 @@ static void pumpAudioIfDue(void) {
 
 #define MAX_IMAGE_DESCS 2088
 #define IMGUI_FONT_DESC_SLOT (MAX_IMAGE_DESCS - 1)
+#define CLEAN_DESC_SLOT (MAX_IMAGE_DESCS - 2)
 #define MAX_SAMPLER_DESCS 32
 #define MAX_TEX_CACHE 2048
 #define MAX_GPU_COPIES 16
@@ -456,6 +458,8 @@ struct RecompD3dPresenter {
     DkShader fsh_comb_fast;
     DkShader fsh_comb2;
     DkShader fsh_tex;
+    DkShader vsh_gamma;
+    DkShader fsh_gamma;
 
     // Descriptor Pool (Images + Samplers)
     DkMemBlock block_desc;
@@ -491,6 +495,16 @@ struct RecompD3dPresenter {
     DkImage backbuffer_snap_image;
     DkImageView backbuffer_snap_view;
     int last_presented_slot;
+
+    // The gamma ramp (SetGammaRamp), with which the game fades the screen. It changes only what is shown: the picture as
+    // it was before is kept in clean_image, for what is copied from the frame shown last.
+    bool gamma_enabled;
+    bool gamma_changed;          // since the last frame shown
+    bool shown_clean;            // the last frame shown had a ramp: its picture is in clean_image
+    float gamma_ramp[256][4];
+    DkMemBlock block_clean;
+    DkImage clean_image;
+    DkImageView clean_view;
     DkMemBlock mod_font_mem;
     DkImage mod_font_image;
     bool mod_font_ready;
@@ -2200,6 +2214,11 @@ static void destroyResolutionResources(RecompD3dPresenter *p) {
         dkMemBlockDestroy(p->block_gpu_copies);
         p->block_gpu_copies = nullptr;
     }
+    if (p->block_clean) {
+        dkMemBlockDestroy(p->block_clean);
+        p->block_clean = nullptr;
+    }
+    p->shown_clean = false;
     destroyMsaaAndDepth(p);
     if (p->block_framebuffers) {
         dkMemBlockDestroy(p->block_framebuffers);
@@ -2265,6 +2284,17 @@ static void createResolutionResources(RecompD3dPresenter *p, uint32_t width, uin
     dkImageInitialize(&p->backbuffer_snap_image, &slayout, p->block_gpu_copies, 0);
     dkImageViewDefaults(&p->backbuffer_snap_view, &p->backbuffer_snap_image);
     dkImageDescriptorInitialize(&p->img_descs_cpu[MAX_TEX_CACHE + 1], &p->backbuffer_snap_view, false, false);
+    DkMemBlockMaker cleanMaker;
+    dkMemBlockMakerDefaults(&cleanMaker, p->device,
+                            (p->gpu_copy_pool_offset + DK_MEMBLOCK_ALIGNMENT - 1) & ~(DK_MEMBLOCK_ALIGNMENT - 1));
+    cleanMaker.flags = DkMemBlockFlags_GpuCached | DkMemBlockFlags_Image;
+    p->block_clean = dkMemBlockCreate(&cleanMaker);
+    if (p->block_clean) {
+        dkImageInitialize(&p->clean_image, &slayout, p->block_clean, 0);
+        dkImageViewDefaults(&p->clean_view, &p->clean_image);
+        dkImageDescriptorInitialize(&p->img_descs_cpu[CLEAN_DESC_SLOT], &p->clean_view, false, false);
+    }
+    p->shown_clean = false;
     p->last_presented_slot = -1;
     p->next_gpu_copy_slot = 0;
     memset(p->gpu_copies, 0, sizeof(p->gpu_copies));
@@ -2416,6 +2446,18 @@ RecompD3dPresenterError d3d_backend_create(
     DkShaderMaker fshTexMaker;
     dkShaderMakerDefaults(&fshTexMaker, p->block_code, code_offset);
     dkShaderInitialize(&p->fsh_tex, &fshTexMaker);
+    code_offset += (sizeof(sc2_texture_fsh_dksh) + DK_SHADER_CODE_ALIGNMENT - 1) & ~(DK_SHADER_CODE_ALIGNMENT - 1);
+
+    // The gamma ramp
+    memcpy(code_cpu + code_offset, sc2_gamma_vsh_dksh, sizeof(sc2_gamma_vsh_dksh));
+    DkShaderMaker vshGammaMaker;
+    dkShaderMakerDefaults(&vshGammaMaker, p->block_code, code_offset);
+    dkShaderInitialize(&p->vsh_gamma, &vshGammaMaker);
+    code_offset += (sizeof(sc2_gamma_vsh_dksh) + DK_SHADER_CODE_ALIGNMENT - 1) & ~(DK_SHADER_CODE_ALIGNMENT - 1);
+    memcpy(code_cpu + code_offset, sc2_gamma_fsh_dksh, sizeof(sc2_gamma_fsh_dksh));
+    DkShaderMaker fshGammaMaker;
+    dkShaderMakerDefaults(&fshGammaMaker, p->block_code, code_offset);
+    dkShaderInitialize(&p->fsh_gamma, &fshGammaMaker);
 
     // 7. Descriptor Pool & Texture Memory Pool
     DkMemBlockMaker descMaker;
@@ -2496,6 +2538,76 @@ RecompD3dPresenterError d3d_backend_create(
     s_active_deko_presenter = p;
     *out_presenter = p;
     return RECOMP_D3D_PRESENTER_OK;
+}
+
+/* The picture shown last, without the gamma ramp it was shown with. */
+static const DkImageView *lastShownView(const RecompD3dPresenter *p) {
+    return p->shown_clean ? &p->clean_view : &p->framebuffer_views[p->last_presented_slot];
+}
+
+static void setGamma(RecompD3dPresenter *p, const uint8_t (&ramp)[3][256]) {
+    bool enabled = false;
+    for (unsigned i = 0u; i < 256u; ++i) {
+        for (unsigned channel = 0u; channel < 3u; ++channel) {
+            p->gamma_ramp[i][channel] = (float)ramp[channel][i] / 255.0f;
+            enabled |= ramp[channel][i] != i;
+        }
+    }
+    p->gamma_enabled = enabled;
+    p->gamma_changed = true;
+}
+
+/* The finished image through the gamma ramp, its picture as it was kept in clean_image. */
+static void applyGamma(RecompD3dPresenter *p, DkCmdBuf cmd) {
+    p->gamma_changed = false;
+    p->shown_clean = false;
+    if (!p->gamma_enabled || !p->block_clean) return;
+    p->dyn_offset = (p->dyn_offset + 255u) & ~255u;
+    if (p->dyn_offset + sizeof(p->gamma_ramp) + 256u > DYN_BUF_SIZE) return;
+    const uint32_t slot = p->cur_cmd_slot, ramp = p->dyn_offset;
+    memcpy(p->dyn_cpu[slot] + ramp, p->gamma_ramp, sizeof(p->gamma_ramp));
+    p->dyn_offset += sizeof(p->gamma_ramp);
+
+    const DkImageRect full = { 0, 0, 0, p->width, p->height, 1 };
+    dkCmdBufBindRenderTargets(cmd, nullptr, 0, nullptr);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+    dkCmdBufBlitImage(cmd, &p->framebuffer_views[p->current_slot], &full, &p->clean_view, &full,
+                      DkBlitFlag_FilterNearest, 0);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+    p->shown_clean = true;
+
+    dkCmdBufBindRenderTargets(cmd, &p->target_ptrs[p->current_slot], 1, nullptr);
+    DkMultisampleState multisample;
+    dkMultisampleStateDefaults(&multisample);
+    dkCmdBufBindMultisampleState(cmd, &multisample);
+    const DkViewport viewport = { 0.0f, 0.0f, (float)p->width, (float)p->height, 0.0f, 1.0f };
+    dkCmdBufSetViewports(cmd, 0, &viewport, 1);
+    const DkScissor scissor = { 0, 0, p->width, p->height };
+    dkCmdBufSetScissors(cmd, 0, &scissor, 1);
+    DkRasterizerState rasterizer;
+    dkRasterizerStateDefaults(&rasterizer);
+    rasterizer.cullMode = DkFace_None;
+    dkCmdBufBindRasterizerState(cmd, &rasterizer);
+    DkDepthStencilState depth;
+    dkDepthStencilStateDefaults(&depth);
+    depth.depthTestEnable = false;
+    depth.depthWriteEnable = false;
+    dkCmdBufBindDepthStencilState(cmd, &depth);
+    DkColorState color;
+    dkColorStateDefaults(&color);
+    dkCmdBufBindColorState(cmd, &color);
+    DkColorWriteState write;
+    dkColorWriteStateDefaults(&write);
+    dkCmdBufBindColorWriteState(cmd, &write);
+
+    DkShader const* shaders[] = { &p->vsh_gamma, &p->fsh_gamma };
+    dkCmdBufBindShaders(cmd, DkStageFlag_GraphicsMask, shaders, 2);
+    const DkResHandle picture = dkMakeTextureHandle(CLEAN_DESC_SLOT, 5u);
+    dkCmdBufBindTextures(cmd, DkStage_Fragment, 0, &picture, 1);
+    dkCmdBufBindUniformBuffer(cmd, DkStage_Fragment, 0, p->dyn_gpu[slot] + ramp, sizeof(p->gamma_ramp));
+    p->last_frag_ubo_valid = false;
+    dkCmdBufDraw(cmd, DkPrimitive_Triangles, 3, 1, 0, 0);
+    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
 }
 
 static std::atomic<bool> s_app_exiting{false};
@@ -3373,7 +3485,7 @@ RecompD3dPresenterError d3d_backend_submit(
                 DkImageRect rect = { 0, 0, 0, presenter->width, presenter->height, 1 };
                 dkCmdBufBarrier(ccmd, DkBarrier_Full, DkInvalidateFlags_Image);
                 const DkImageRect shown = s_last_presented_narrow ? narrowRect(presenter) : rect;
-                dkCmdBufBlitImage(ccmd, &presenter->framebuffer_views[presenter->last_presented_slot], &shown,
+                dkCmdBufBlitImage(ccmd, lastShownView(presenter), &shown,
                                   &presenter->backbuffer_snap_view, &rect,
                                   s_last_presented_narrow ? DkBlitFlag_FilterLinear : DkBlitFlag_FilterNearest, 0);
                 dkCmdBufBarrier(ccmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
@@ -4356,7 +4468,8 @@ RecompD3dPresenterError d3d_backend_submit(
                 } else {
                     dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
                 }
-                dkCmdBufBlitImage(cmd, &presenter->framebuffer_views[src_slot], &srcRect,
+                dkCmdBufBlitImage(cmd, cr.from_previous_frame ? lastShownView(presenter)
+                                                              : &presenter->framebuffer_views[src_slot], &srcRect,
                                   &dst->view, &dstRect, DkBlitFlag_FilterLinear, 0);
                 dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
                 if (!cr.from_previous_frame && presenter->msaa_level > 0) {
@@ -4364,7 +4477,14 @@ RecompD3dPresenterError d3d_backend_submit(
                 }
             }
         }
+    } else if (command->type == RECOMP_D3D_PRESENTER_COMMAND_GAMMA) {
+        setGamma(presenter, command->data.gamma);
     } else if (command->type == RECOMP_D3D_PRESENTER_COMMAND_PRESENT) {
+        // (nothing drawn, but the gamma ramp fades the frame shown: it is shown again)
+        if (presenter->current_slot < 0 && presenter->gamma_changed && presenter->last_presented_slot >= 0 &&
+            !beginFrameIfNeeded(presenter)) {
+            return RECOMP_D3D_PRESENTER_CLOSED;
+        }
         if (presenter->current_slot < 0) {
             // Nothing was cleared or drawn this frame (e.g. skipped logos / waiting for scene load).
             // Do not flip swapchain with an uninitialized or blank buffer, preventing screen flicker!
@@ -4414,7 +4534,7 @@ RecompD3dPresenterError d3d_backend_submit(
                 presenter->last_presented_slot != presenter->current_slot) {
                 DkImageRect full_rect = { 0, 0, 0, presenter->width, presenter->height, 1 };
                 dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
-                dkCmdBufBlitImage(cmd, &presenter->framebuffer_views[presenter->last_presented_slot], &full_rect,
+                dkCmdBufBlitImage(cmd, lastShownView(presenter), &full_rect,
                                   &presenter->framebuffer_views[presenter->current_slot], &full_rect,
                                   DkBlitFlag_FilterNearest, 0);
                 dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
@@ -4430,6 +4550,7 @@ RecompD3dPresenterError d3d_backend_submit(
             if (narrow) narrowCurrentImage(presenter, cmd);
         }
         s_last_presented_narrow = narrow;
+        applyGamma(presenter, cmd);
 
         if (Switch_IsFpsOverlayEnabled()) {
             drawFpsOverlay(presenter, cmd, s_overlay_fps, s_overlay_ms);

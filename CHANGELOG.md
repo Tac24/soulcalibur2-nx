@@ -6,6 +6,8 @@
   between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
 - **Link's and Heihachi's own scenes before Arcade's last fights**, from the GameCube and PS2 discs, in place of Spawn's.
   Build the guests' file (`guests.olk`) again after updating; with an older one Spawn's still play.
+- **The quick fades to and from black** (Switch): the game does them with the Xbox's gamma ramp, which the Switch's
+  picture left out, so screens cut from one to the next. They fade now, while the game loads too.
 - **Fighters' shadows stay dark**: they went faint or flickered when a frame ran past the Xbox's budget.
 - **The opening movie and the others take less of the processor**: the busy parts of their decoder are done natively.
 - **The menus' fades out no longer take twice as long** as on the Xbox.
