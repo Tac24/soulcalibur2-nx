@@ -59,7 +59,7 @@ static std::atomic<int> s_audio_muted(0);
 static std::atomic<int> s_audio_paused(0);
 static uint64_t s_submit_counter = 0;
 static uint64_t s_wavebuf_counter = 0;
-static float s_final_mix_vol = 0.55f;
+static float s_final_mix_vol = 0.80f;
 
 // ---- Diagnostic counters (read by the Deko3D presenter's periodic perf report) ----
 static uint64_t s_perf_update_ticks = 0, s_perf_submit_ticks = 0, s_perf_flush_ticks = 0;
@@ -507,13 +507,18 @@ static void flushAudioInternal(void) {
     if (inst_sum_gain > s_adiag.peak_sum_gain) s_adiag.peak_sum_gain = inst_sum_gain;
     float rms_gain = std::sqrt(sum_sq);
     if (rms_gain > s_adiag.peak_rms_gain) s_adiag.peak_rms_gain = rms_gain;
-    // Base master mix at 0.55f; smoothly duck only when summed RMS > 1.15f (e.g. 16 simultaneous climax SFX)
-    // so Switch handheld speakers do not clip/crackle without pumping normal dialogue/BGM.
-    float target_mix = (rms_gain > 1.15f) ? std::max(0.32f, 0.55f * (1.15f / rms_gain)) : 0.55f;
-    // A movie (scene 11) plays only its own sound, a voice or two, and needs no room for a fight's effects: as loud as
-    // those voices allow without clipping.
-    if (sc2_scene == 11u && inst_sum_gain > 0.0f) target_mix = std::clamp(1.0f / inst_sum_gain, 0.55f, 1.0f);
-    float coeff = (target_mix < s_final_mix_vol) ? 0.50f : 0.08f;
+    // The master mix: as loud as the voices playing leave room for, 0.8 with one to three of them (menus, music, speech)
+    // and less as a fight's effects add up, so Switch handheld speakers do not clip/crackle. It goes down at once and
+    // comes back over a second or so, so the music does not pump with each hit.
+    constexpr float kLoudest = 0.80f, kRoom = 0.72f, kQuietest = 0.36f;
+    float target_mix = std::clamp(rms_gain > 0.0f ? kRoom / rms_gain : kLoudest, kQuietest, kLoudest);
+    float rise = 0.004f;
+    // A movie (scene 11) plays only its own sound, a voice or two: as loud as those allow without clipping.
+    if (sc2_scene == 11u && inst_sum_gain > 0.0f) {
+        target_mix = std::clamp(1.0f / inst_sum_gain, kLoudest, 1.0f);
+        rise = 0.08f;
+    }
+    float coeff = (target_mix < s_final_mix_vol) ? 0.50f : rise;
     s_final_mix_vol += coeff * (target_mix - s_final_mix_vol);
     if (s_final_mix_vol < s_adiag.min_final_mix) s_adiag.min_final_mix = s_final_mix_vol;
     if (s_final_mix_vol > s_adiag.max_final_mix) s_adiag.max_final_mix = s_final_mix_vol;

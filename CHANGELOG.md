@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.3 (Switch, Tac24's fork)
+
+- **The whole game is louder**, most of all the menus, music and speech, which were kept as low as the busiest fights.
+
 ## 0.7.2 (Switch, Tac24's fork)
 
 - **Movies are louder**: they were kept as low as fights are, which need room for many sounds at once.
