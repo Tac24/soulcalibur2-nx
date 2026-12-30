@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.7 (Switch, Tac24's fork)
+
+- **The controller settings show the GameCube layout as it is**: they listed the Xbox's buttons (A guard, X horizontal).
+  Types A, B and C are now the game's own with the GameCube's buttons, and a set of your own does what it shows.
+
 ## 0.7.6 (Switch, Tac24's fork)
 
 - **GameCube layout**: X and Y in menus do what the prompts on the screen say ("Y change costume"); they were swapped.

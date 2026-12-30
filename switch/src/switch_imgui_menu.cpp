@@ -161,8 +161,8 @@ ImDrawData *SwitchImGui_BuildModMenu(
             button_layout == 1 ? "< GAMECUBE >" : "< XBOX >",
             theme.accent,
             button_layout == 1
-                ? "Fights: A horizontal, B guard, X kick, Y vertical, as on the GameCube. Menus: A confirms, B goes back."
-                : "Fights: Y horizontal, X vertical, A kick, B guard. Menus: B confirms, A goes back, as on the Xbox."
+                ? "Fights: A horizontal, B guard, X kick, Y vertical, as on the GameCube. Menus: A confirms, B goes back. Changed in a fight, it is for the next one."
+                : "Fights: Y horizontal, X vertical, A kick, B guard. Menus: B confirms, A goes back, as on the Xbox. Changed in a fight, it is for the next one."
         },
         {
             "HD Textures",

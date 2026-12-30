@@ -564,6 +564,37 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     printf("[ModMenu] CLOSED (game resumed)\n");
 }
 
+/* The game's controller types A, B and C (0x33030C, 14 bytes each, the first eight what a button does; the save keeps
+   only which type a player has, or a set of their own): White, L, Black, B, A, R, Y, X, each 1 A (horizontal), 2 B
+   (vertical), 3 K, 4 G, or 5 on for two or three at once. For the GameCube's buttons A, B and X take what X, A and B do:
+   type A is then A horizontal, B guard, X kick, Y vertical, as on the GameCube. */
+static void applyButtonTypes(int layout) {
+    static const uint8_t kXbox[3][8] = { { 3, 4, 8, 3, 4, 11, 2, 1 }, { 11, 4, 4, 10, 8, 1, 3, 2 }, { 8, 4, 10, 1, 4, 11, 3, 2 } };
+    enum { ROW_B = 3, ROW_A = 4, ROW_X = 7 };
+    for (uint32_t type = 0; type < 3; ++type) {
+        uint8_t *row = recomp_memory(0x0033030Cu + 14u * type, 8u);
+        std::memcpy(row, kXbox[type], 8u);
+        if (layout != LAYOUT_GAMECUBE) continue;
+        row[ROW_A] = kXbox[type][ROW_X];
+        row[ROW_B] = kXbox[type][ROW_A];
+        row[ROW_X] = kXbox[type][ROW_B];
+    }
+}
+
+/* The layout in use: the Mod Menu's, but a fight keeps the one it began with, as the game reads the types as it begins. */
+static int currentButtonLayout(void) {
+    static int s_in_use = -1;
+    const int wanted = s_mod_button_layout.load(std::memory_order_acquire);
+    if (wanted != s_in_use) {
+        const uint32_t scene = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u));
+        if (s_in_use < 0 || scene != 7u) {
+            applyButtonTypes(wanted);
+            s_in_use = wanted;
+        }
+    }
+    return s_in_use;
+}
+
 extern "C" {
 
 bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
@@ -680,20 +711,12 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     gamepad->buttons = b;
 
     // Analog buttons: A, B, X, Y, Black (L), White (R), LTrigger (ZL), RTrigger (ZR)
-    // In fights the Xbox's A is guard, B kick, X horizontal and Y vertical; in menus A confirms and B goes back.
-    // (The Museum's Exhibition Theater, mode 9, Character Profiles, 15, and Character Ending, 16, are fights to the
-    // game, but only watched: their buttons are a menu's.)
-    const uint32_t cur_scene = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u));
-    const bool fight_paused = (*reinterpret_cast<const uint32_t *>(recomp_memory(0x0039899Cu, 4u)) != 0u);
-    const int16_t mode = *reinterpret_cast<const int16_t *>(recomp_memory(0x0039895Eu, 2u));
-    const bool in_fight = (cur_scene == 7u) && !fight_paused && mode != 9 && mode != 15 && mode != 16;
+    // GAMECUBE: each letter is the Xbox's own, so that the prompts and the controller settings on the screen name the
+    // button to press, and what the letters do in a fight is changed in the game (applyButtonTypes). XBOX: by place.
     // the Switch's button for each of the Xbox's A, B, X, Y
     static const u64 kPlaces[4] = { HidNpadButton_B, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_X };
-    // (each letter its own: the menus' prompts name the Xbox's buttons, as "Y change costume")
-    static const u64 kMenus[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y };
-    static const u64 kGameCube[4] = { HidNpadButton_B, HidNpadButton_X, HidNpadButton_A, HidNpadButton_Y };
-    const int layout = s_mod_button_layout.load(std::memory_order_acquire);
-    const u64 *face = layout == LAYOUT_XBOX ? kPlaces : in_fight ? kGameCube : kMenus;
+    static const u64 kLetters[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y };
+    const u64 *face = currentButtonLayout() == LAYOUT_XBOX ? kPlaces : kLetters;
     for (int i = 0; i < 4; ++i) {
         if (kHeld & face[i]) gamepad->analog_buttons[i] = 255;
     }

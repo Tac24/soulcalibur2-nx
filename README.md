@@ -5,13 +5,13 @@
 # Soulcalibur II NX for Nintendo Switch
 
 [![Platform: Nintendo Switch](https://img.shields.io/badge/Platform-Nintendo%20Switch-E60012.svg?logo=nintendoswitch&logoColor=white)](https://github.com/Tac24/soulcalibur2-nx/tree/all-fixes)
-[![Version: 0.7.6](https://img.shields.io/badge/Version-0.7.6-purple.svg)](CHANGELOG.md)
+[![Version: 0.7.7](https://img.shields.io/badge/Version-0.7.7-purple.svg)](CHANGELOG.md)
 [![Performance: 60 FPS](https://img.shields.io/badge/Performance-60%20FPS-brightgreen.svg)]()
 [![Resolution: 1080p Docked / 720p Handheld](https://img.shields.io/badge/Resolution-1080p%20%7C%20720p-blue.svg)]()
 [![Original port: markaurel13](https://img.shields.io/badge/Original%20port-markaurel13-orange.svg)](https://github.com/markaurel13/soulcalibur2-nx)
 [![This version: Tac24](https://img.shields.io/badge/This%20version-Tac24-orange.svg)](https://github.com/Tac24/soulcalibur2-nx)
 
-> **This is Tac24's version (0.7.6)** of [markaurel13's Soulcalibur II NX](https://github.com/markaurel13/soulcalibur2-nx), with fixes for the picture, the sound, the movies and the guest fighters, and GameCube-style buttons. It is separate from the original: please report problems with this version here, not there.
+> **This is Tac24's version (0.7.7)** of [markaurel13's Soulcalibur II NX](https://github.com/markaurel13/soulcalibur2-nx), with fixes for the picture, the sound, the movies and the guest fighters, and GameCube-style buttons. It is separate from the original: please report problems with this version here, not there.
 
 A high-performance native port of **Soulcalibur II** (Xbox NTSC-U) for the Nintendo Switch, built via static recompilation.
 
@@ -110,17 +110,17 @@ The face buttons follow **Button Layout** in the Mod Menu (hold **Minus** for a 
 | Go back in menus | **`B`** | **`A`** |
 | Prompts on the screen (such as "Y: Change Costume") | The button with that letter | **`X`** for Y, **`Y`** for X |
 
-If you changed the controls in the game's own options, set them back to default first, or the two will mix.
+These are the game's controller type A. The game's own controller settings show them with the letters to press in the GameCube layout, and you can change them there.
 
 The rest is the same in every layout:
 
 | Switch Input | Xbox Equivalent | In-Game Action (Default) |
 | :--- | :--- | :--- |
 | **Left Stick / D-Pad** | Left Stick / D-Pad | Movement (8-Way Run) / Menu Navigation |
-| **`L`** | `Black` | `A + B + K` (Soul Charge) |
-| **`R`** | `White` | `B + K` (Special / Taunt) |
-| **`ZL`** | `LT` (Left Trigger) | `A + G` (Throw) |
-| **`ZR`** | `RT` (Right Trigger) | `B + G` (Throw) |
+| **`L`** | `Black` | `A + B` |
+| **`R`** | `White` | Kick (`K`) |
+| **`ZL`** | `LT` (Left Trigger) | Guard (`G`) |
+| **`ZR`** | `RT` (Right Trigger) | `A + B + K` (Soul Charge) |
 | **`Plus (+)`** | `Start` | Start / Pause Menu |
 | **`Minus (-)`** | — | **Hold (1s) to open the Mod Menu** |
 | **`L3` / `R3`** *(Stick Clicks)* | `L-Thumb` / `R-Thumb` | Custom / Macro Bindings |
