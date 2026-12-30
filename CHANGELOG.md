@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.8 (Switch, Tac24's fork)
+
+- **Character select**: 0.7.5 held HD textures to a few a frame, which made changing a fighter or costume slower. That is
+  undone, and the other costumes load ahead only while the game itself loads nothing.
+- **GameCube layout**: X changes the costume on the character select (its prompt still names the Xbox's Y).
+
 ## 0.7.7 (Switch, Tac24's fork)
 
 - **The controller settings show the GameCube layout as it is**: they listed the Xbox's buttons (A guard, X horizontal).

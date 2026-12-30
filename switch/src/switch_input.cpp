@@ -716,7 +716,10 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     // the Switch's button for each of the Xbox's A, B, X, Y
     static const u64 kPlaces[4] = { HidNpadButton_B, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_X };
     static const u64 kLetters[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y };
-    const u64 *face = currentButtonLayout() == LAYOUT_XBOX ? kPlaces : kLetters;
+    // (the character select, scene 10: its costume button, the Xbox's Y, on X, whatever its prompt says)
+    static const u64 kSelect[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_Y, HidNpadButton_X };
+    const bool select = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u;
+    const u64 *face = currentButtonLayout() == LAYOUT_XBOX ? kPlaces : select ? kSelect : kLetters;
     for (int i = 0; i < 4; ++i) {
         if (kHeld & face[i]) gamepad->analog_buttons[i] = 255;
     }

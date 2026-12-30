@@ -11,6 +11,7 @@
 #include <thread>
 #include <unordered_set>
 #include <vector>
+#include "switch_core_manager.h"
 
 namespace SwitchFS {
 
@@ -142,6 +143,8 @@ public:
                (more_ready_.load(std::memory_order_acquire) && readFrom(more_, off, dst, len));
     }
 
+    void noteHit() { last_hit_.store(armGetSystemTick(), std::memory_order_release); }
+
     /* The /4 entry (a character's slot) at an offset of the file, or -1 */
     int entryAt(uint64_t off) const {
         if (!table_ready_.load(std::memory_order_acquire)) return -1;
@@ -227,6 +230,7 @@ private:
         u64 memory = 0;
         svcGetInfo(&memory, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
         if (memory >= 2048ull * 1024ull * 1024ull) {
+            SwitchCore_MoveCurrentThreadToSystemCore(0x3B); // (off the game's core, after all else on that one)
             load(f, data4, c4, e4, 1u, 4u, more_);
             if (!stop_) more_ready_.store(true, std::memory_order_release);
         } else {
@@ -281,12 +285,13 @@ private:
                (double)total_bytes / (1024.0 * 1024.0), (double)(armGetSystemTick() - t0) / 19200000.0);
     }
 
-    /* The game's own reads first: until it has read nothing for 50 ms. */
+    /* The game first: until it has read nothing, from the card or from here, for a second. */
     void waitForGame() const {
         while (!stop_) {
-            const uint64_t last = s_last_disc_io_tick.load(std::memory_order_acquire), now = armGetSystemTick();
-            if (now >= last && now - last >= 960000ULL) return;
-            svcSleepThread(5000000ULL);
+            const uint64_t last = std::max(s_last_disc_io_tick.load(std::memory_order_acquire), last_hit_.load(std::memory_order_acquire));
+            const uint64_t now = armGetSystemTick();
+            if (now >= last && now - last >= 19200000ULL) return;
+            svcSleepThread(50000000ULL);
         }
     }
 
@@ -298,6 +303,7 @@ private:
     std::vector<Cell> cells_;
     std::vector<Cell> more_;
     std::atomic<bool> more_ready_{false};
+    std::atomic<uint64_t> last_hit_{0};
     std::vector<std::pair<uint64_t, uint32_t>> table_; // /4's entries: where in the file, and their size
     std::atomic<bool> table_ready_{false};
 };
@@ -376,6 +382,7 @@ int __wrap_ReadFile(
             off_t cur = lseek(fd, 0, SEEK_CUR);
             if (cur >= 0 && g_select_cache.tryRead((uint64_t)cur, lpBuffer, nNumberOfBytesToRead)) {
                 lseek(fd, (off_t)(cur + (off_t)nNumberOfBytesToRead), SEEK_SET);
+                g_select_cache.noteHit();
                 if (lpNumberOfBytesRead) *lpNumberOfBytesRead = nNumberOfBytesToRead;
                 return 1;
             }
