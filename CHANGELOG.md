@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment
+  between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
+- **Link's and Heihachi's own scenes before Arcade's last fights**, from the GameCube and PS2 discs, in place of Spawn's.
+  Build the guests' file (`guests.olk`) again after updating; with an older one Spawn's still play.
+
 ## 0.4.0-beta.1
 
 The bonus fighters unlock as on the Xbox, the menus' lettering in HD from the texture pack, weapon swing sounds, and
