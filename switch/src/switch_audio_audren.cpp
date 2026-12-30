@@ -466,6 +466,8 @@ static int acquireHwVoice(uint32_t guest_slot, uint32_t sample_rate, uint32_t ds
     return chosen;
 }
 
+extern "C" uint32_t sc2_scene;
+
 static void flushAudioInternal(void) {
     if (!s_audio_initialized) return;
     PerfScope perf_scope(&s_perf_flush_ticks);
@@ -508,6 +510,9 @@ static void flushAudioInternal(void) {
     // Base master mix at 0.55f; smoothly duck only when summed RMS > 1.15f (e.g. 16 simultaneous climax SFX)
     // so Switch handheld speakers do not clip/crackle without pumping normal dialogue/BGM.
     float target_mix = (rms_gain > 1.15f) ? std::max(0.32f, 0.55f * (1.15f / rms_gain)) : 0.55f;
+    // A movie (scene 11) plays only its own sound, a voice or two, and needs no room for a fight's effects: as loud as
+    // those voices allow without clipping.
+    if (sc2_scene == 11u && inst_sum_gain > 0.0f) target_mix = std::clamp(1.0f / inst_sum_gain, 0.55f, 1.0f);
     float coeff = (target_mix < s_final_mix_vol) ? 0.50f : 0.08f;
     s_final_mix_vol += coeff * (target_mix - s_final_mix_vol);
     if (s_final_mix_vol < s_adiag.min_final_mix) s_adiag.min_final_mix = s_final_mix_vol;

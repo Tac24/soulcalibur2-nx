@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 (Switch, Tac24's fork)
+
+- **Movies are louder**: they were kept as low as fights are, which need room for many sounds at once.
+
 ## 0.7.1 (Switch, Tac24's fork)
 
 - **Movies play smoothly** (Switch): a new frame was taken for the last one, and not shown, when the left edge of the
