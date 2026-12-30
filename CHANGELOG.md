@@ -5,6 +5,8 @@
 - **GameCube buttons** (Mod Menu, Button Layout): A horizontal, B guard, X kick and Y vertical in fights, and A to confirm
   in menus. The default for a new setup; choose it once if you had another.
 - **The Exhibition Theater** and the Museum's other viewers take a menu's buttons, A to confirm, but in the Xbox layout.
+- **Link's and Heihachi's Character Profiles**: the viewer showed them with Spawn's camera (Link too low in the picture)
+  and listed Spawn's voice lines. They have their own, from the GameCube and PS2 discs: build `guests.olk` again.
 - **Link's victory tune** from your GameCube disc plays when he wins, in place of the usual one: build `guests.olk` again.
 
 ## 0.7.3 (Switch, Tac24's fork)

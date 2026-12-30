@@ -29,6 +29,7 @@ import sys
 
 import build_guest
 import forms
+import profiles
 import ps2tex
 import textures
 from olnk import Olnk, build, build_pack, pack_alignment, pack_parts
@@ -203,6 +204,7 @@ def build_roster(xbox_path, gc_path, ps2_path, output):
     hires_new, illus_new = [], []
     small, large9, large10 = icons_x[2], x2.bytes(9), pack_parts(x2.bytes(10))
     small_new, large9_new, large10_new = [], [], []
+    viewer = x2.bytes(profiles.ENTRY)  # (the profile viewer's cameras and voice lists)
 
     if gc_path:
         groot = Olnk.open(gc_path)
@@ -217,6 +219,8 @@ def build_roster(xbox_path, gc_path, ps2_path, output):
         ui = build_guest.guest_ui(x2, g2)
         for spawn, own in LINK_UI:
             e2[own] = ui[spawn]
+        viewer = profiles.profiles_with(viewer, g2.bytes(profiles.ENTRY), True, LINK)
+        e2[profiles.ENTRY] = viewer
         gicons, g9, g10 = pack_parts(g2.bytes(5), True)[2], g2.bytes(9), pack_parts(g2.bytes(10), True)[0]
         for k in range(4):
             small_new.append((_flags(small, 51),) + textures.c8_texture(gicons, 51 + k))
@@ -240,6 +244,8 @@ def build_roster(xbox_path, gc_path, ps2_path, output):
         build_guest.heihachi_ui(x2, p2, work)
         for spawn, own in HEIHACHI_UI:
             e2[own] = work[spawn]
+        viewer = profiles.profiles_with(viewer, p2.bytes(profiles.ENTRY), False, HEIHACHI)
+        e2[profiles.ENTRY] = viewer
         picons, p9, p10 = (ps2tex.Bank(pack_parts(p2.bytes(5))[2]), ps2tex.Bank(p2.bytes(9)),
                            ps2tex.Bank(pack_parts(p2.bytes(10))[0]))
         for k in range(2):

@@ -13,6 +13,7 @@ const GUEST_PY_FILES = [
   "mesh.py",
   "motion.py",
   "olnk.py",
+  "profiles.py",
   "ps2tex.py",
   "records.py",
   "roster.py",
