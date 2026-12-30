@@ -11,33 +11,25 @@
   in hand rather than one or less, plays out what it has when the game is done with it, and loud sounds are no longer
   smoothed at every frame.
 
-## 0.7.9 (Switch, Tac24's fork)
+
+## 0.7.0 (Switch, Tac24's fork)
 
 - **"X: Change Costume"**: the character select's prompt names X in the GameCube layout, as X does it.
 - **Costumes** past the first are no longer loaded ahead, which made changing them slower.
-
-## 0.7.8 (Switch, Tac24's fork)
 
 - **Character select**: 0.7.5 held HD textures to a few a frame, which made changing a fighter or costume slower. That is
   undone, and the other costumes load ahead only while the game itself loads nothing.
 - **GameCube layout**: X changes the costume on the character select (its prompt still names the Xbox's Y).
 
-## 0.7.7 (Switch, Tac24's fork)
 
 - **The controller settings show the GameCube layout as it is**: they listed the Xbox's buttons (A guard, X horizontal).
   Types A, B and C are now the game's own with the GameCube's buttons, and a set of your own does what it shows.
 
-## 0.7.6 (Switch, Tac24's fork)
-
-- **GameCube layout**: X and Y in menus do what the prompts on the screen say ("Y change costume"); they were swapped.
-
-## 0.7.5 (Switch, Tac24's fork)
+- **GameCube layout**: X and Y in menus do what the prompts on the screen say ("Y change costume"); they were swapped
 
 - **Character select is smoother when a costume changes**: only each fighter's first was loaded ahead; the others are now
   too, with title override. HD textures of a new fighter come in over a few frames, not all in one.
 - **Button Layout** has GameCube and Xbox only. Nintendo, a mix of the two, is gone: it becomes GameCube.
-
-## 0.7.4 (Switch, Tac24's fork)
 
 - **GameCube buttons** (Mod Menu, Button Layout): A horizontal, B guard, X kick and Y vertical in fights, and A to confirm
   in menus. The default for a new setup; choose it once if you had another.
@@ -46,22 +38,14 @@
   and listed Spawn's voice lines. They have their own, from the GameCube and PS2 discs: build `guests.olk` again.
 - **Link's victory tune** from your GameCube disc plays when he wins, in place of the usual one: build `guests.olk` again.
 
-## 0.7.3 (Switch, Tac24's fork)
-
 - **The whole game is louder**, most of all the menus, music and speech, which were kept as low as the busiest fights.
 
-## 0.7.2 (Switch, Tac24's fork)
-
 - **Movies are louder**: they were kept as low as fights are, which need room for many sounds at once.
-
-## 0.7.1 (Switch, Tac24's fork)
 
 - **Movies play smoothly** (Switch): a new frame was taken for the last one, and not shown, when the left edge of the
   picture hadn't changed.
 - **The opening movie is back** (Switch): it had been left out. A, B or + skips it and the logos, and **Opening Movie** in
   the Mod Menu turns it off.
-
-## 0.7.0 (Switch, Tac24's fork)
 
 - **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment
   between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
