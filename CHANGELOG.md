@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.10 (Switch, Tac24's fork)
+
+- **"X: Change Costume"** again: 0.7.9's prompt still showed Y, which the game has a second number for.
+
 ## 0.7.9 (Switch, Tac24's fork)
 
 - **"X: Change Costume"**: the character select's prompt names X in the GameCube layout, as X does it.

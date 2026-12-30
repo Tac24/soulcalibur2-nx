@@ -599,11 +599,13 @@ static bool onCharacterSelect(void) {
     return *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u;
 }
 
-/* The GameCube layout has X and Y the other way round on the character select: the prompts' pictures (2 X, 3 Y) too. */
+/* The GameCube layout has X and Y the other way round on the character select: the prompts' pictures (2 X, 3 and 14 Y)
+   too. */
 extern "C" uint32_t (*sc2_button_picture)(uint32_t picture);
 static uint32_t selectPicture(uint32_t picture) {
-    if ((picture != 2u && picture != 3u) || !onCharacterSelect() || currentButtonLayout() != LAYOUT_GAMECUBE) return picture;
-    return 5u - picture;
+    if ((picture != 2u && picture != 3u && picture != 14u) || !onCharacterSelect() ||
+        currentButtonLayout() != LAYOUT_GAMECUBE) return picture;
+    return picture == 2u ? 3u : 2u;
 }
 
 extern "C" {
