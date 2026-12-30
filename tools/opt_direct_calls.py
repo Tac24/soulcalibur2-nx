@@ -14,6 +14,11 @@ import sys
 MANUAL_SOURCES = [
     "build/src/recomp-runtime/program_manual.c",
     "build/src/recomp-runtime/sc2_hooks.c",
+    "build/src/recomp-runtime/sc2_guest_items.c",
+    "build/src/recomp-runtime/sc2_guest_gallery.c",
+    "build/src/recomp-runtime/sc2_wm_select.c",
+    "build/src/recomp-runtime/sc2_bonus_fighters.c",
+    "build/src/recomp-runtime/sc2_movie.c",
     "build/src/recomp-runtime/d3d8_resource_adapter.c",
     "build/src/recomp-runtime/d3d8_adapter.c",
     "build/src/recomp-runtime/d3d8_state_adapter.c",

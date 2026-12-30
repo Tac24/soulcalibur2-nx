@@ -8,7 +8,6 @@
 #include "program_manual.h"
 #include "sc2_fighter.h"
 #include "sc2_guest.h"
-#include "sc2_version.h"
 #include "scene_freeze_adapter.h"
 
 #include <stdbool.h>
@@ -47,13 +46,10 @@ extern void sub_000DCFA0(void);
 extern void sub_000528E0(void);
 extern void sub_0001C2B0(void);
 extern void sub_00145A40(void);
-extern void sub_000344D0(void);
-extern void sub_0002A350(void);
 extern void sub_000DE480(void);
 extern void sub_00056A00(void);
 extern void sub_00055010(void);
 extern void sub_00046550(void);
-extern void sub_00146610(void);
 extern void sub_0006A6E0(void);
 extern void sub_00056250(void);
 extern void sub_000523A0(void);
@@ -61,24 +57,6 @@ extern void sub_00053B40(void);
 extern void sub_000F3F90(void);
 extern void sub_000594D0(void);
 extern void sub_00052B40(void);
-/* memmove (0x146610; memcpy calls it too): the C library's, copied natively. Its last bytes go through small jump
-   tables, and on the European disc (0x14B810) the lift lost the arm for none left (the table at 0x14BAA8 reads from
-   -7 to 0 and slot 0 was not found), so a copy ending on a whole dword stopped the game ("unresolved indirect call
-   to 0x0014baef", in Arcade and Survival as fighters attacked). */
-static void memory_move(void)
-{
-    const uint32_t esp = recomp_runtime.registers.esp;
-    const uint32_t to = *recomp_memory_u32(esp + 4u), from = *recomp_memory_u32(esp + 8u),
-                   count = *recomp_memory_u32(esp + 12u);
-    uint8_t *const out = recomp_memory_ram(to, count), *const in = recomp_memory_ram(from, count);
-    if (count != 0u && (out == NULL || in == NULL)) {
-        sub_00146610();   /* (memory the runtime watches: the game's own copy) */
-        return;
-    }
-    if (count != 0u) memmove(out, in, count);
-    recomp_runtime.registers.eax = to;
-    recomp_runtime.registers.esp += 4u;   /* the original's ret (cdecl: the caller pops the arguments) */
-}
 /* rand (0x145A40). Online, the calls from 0x140730 and 0x141840 (sound and effects, run as often as the host's
    audio and timing have them, so not as often on both machines) draw from a state of their own, so that the
    game's numbers stay alike on both. */
@@ -718,18 +696,6 @@ static void box_frame(void)
     sub_0002EC90();
 }
 
-/* 0x4A090, the fight step (the fighters' collisions and updates, once a frame of a fight): counted, so training
-   can tell a frame the fight moved on from one the game's own pause (Start) held (sc2_training.cpp). It is called
-   on every frame of a fight, paused too: the pause holds both fighters (the byte at +4 of each record), and the step
-   then returns at once. Only a step with neither held is counted. */
-uint32_t sc2_fight_steps;
-static void fight_step(void)
-{
-    if (*recomp_memory(SC2_FIGHTER_RECORD + 4u, 1u) == 0u &&
-        *recomp_memory(SC2_FIGHTER_RECORD + SC2_FIGHTER_STRIDE + 4u, 1u) == 0u) ++sc2_fight_steps;
-    sub_0004A090();
-}
-
 /* 0x29E50, once a frame: the game's load check. Its meter (0x2FE40) adds up, from the clock (0x103A75), how much of
    the last frame the CPU and the GPU took (0x38F9BC, 0x38F9C0); past its budget the frame is marked heavy (0x38F9AC),
    and while it is, the fighters' shadows fade out (0x60F70: their darkness times 0.75 each heavy frame, back by 1/18
@@ -756,56 +722,13 @@ static void frame_begins(void)
     sub_00032630();
 }
 
-/* 0x344D0(region, name, base, size): one of the regions the game splits its data memory into (0x34520 makes them,
-   each a fixed size at a fixed place). The first, "SYSTEM_DATA", holds /2/5 alone (the select screens' small icons
-   and, on the European disc, the weapons' effect icons after them); "COMMON MOTION" follows it. The US disc's /2/5
-   is 0x123A00 bytes in a region of 0x140000. The European disc's is 0x14B000 in one of 0x14E000, and the guests'
-   six icons make it 0x152900: its end, the last effect icons' pictures, lay in the next region and was written
-   over, so one effect icon was noise for every character (issue #77). With the guests the European program's first
-   region is 0x8000 longer and the second, which has 0x49000 to spare, starts and ends that much later. */
-static void data_region(void)
-{
-#if SC2_PAL
-    enum { MORE = 0x8000u };
-    const uint32_t esp = recomp_runtime.registers.esp;
-    if (sc2_guest_loaded(27u) || sc2_guest_loaded(28u)) {
-        const char *name = (const char *)recomp_memory(*recomp_memory_u32(esp + 8u), 16u);
-        if (strncmp(name, "SYSTEM_DATA", 12u) == 0) {
-            *recomp_memory_u32(esp + 0x10u) += MORE;
-        } else if (strncmp(name, "COMMON MOTION", 14u) == 0) {
-            *recomp_memory_u32(esp + 0xCu) += MORE;
-            *recomp_memory_u32(esp + 0x10u) -= MORE;
-        }
-    }
-#endif
-    sub_000344D0();
-}
-
-/* 0x2A350(request): the game leaves for the Xbox Dashboard (request: what for; 3 is its memory screen, with the
-   drive and the blocks wanted). It fades the sound out, stops its threads and calls XLaunchNewImage with no program.
-   The one way there in play is "SOULCALIBUR II game data is unusable. Press B to delete unusable data": a save it
-   cannot read (the other release's: the European program finds the US disc's save and the other way round), which
-   the player was to delete in the Dashboard. There is no Dashboard, and the game's own way out hung with a black
-   screen (issue #77). The save is set aside and the game started over, as the player would have it after
-   (runner.cpp, sc2_dashboard: it comes back only when it could not, and the game then goes on as before). */
-void sc2_dashboard(void);
-static void leave_for_dashboard(void)
-{
-    const uint32_t request = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
-    if (request != 0u && *recomp_memory_u32(request) == 3u) sc2_dashboard();
-    sub_0002A350();
-}
-
 /* Weapon Master's character select with the guests' row (sc2_wm_select.c) */
 RecompFunction sc2_wm_select_lookup(uint32_t address);
 /* The guests' weapons as items of their own (sc2_guest_items.c) */
 RecompFunction sc2_guest_items_lookup(uint32_t address);
-RecompFunction sc2_records_lookup(uint32_t address);
-RecompFunction sc2_rankings_lookup(uint32_t address);
 /* ... the bonus fighters at the end of Arcade (sc2_bonus_fighters.c) */
 RecompFunction sc2_bonus_fighters_lookup(uint32_t address);
-RecompFunction sc2_guest_music_lookup(uint32_t address);
-/* ... and their rows in the Museum's weapon gallery (sc2_guest_gallery.c) */
+/* ... and the guests' rows in the Museum's weapon gallery (sc2_guest_gallery.c) */
 RecompFunction sc2_guest_gallery_lookup(uint32_t address);
 
 /* Calls a guest routine (cdecl) with the registers kept; its EAX. */
@@ -1089,7 +1012,6 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x0001c2b0u: return random_seed;
     case 0x00103a75u: return query_performance_counter;
     case 0x00145a40u: return rand_hook;
-    case 0x00146610u: return memory_move;
     case 0x000331b0u: return layer_2d;
     case 0x0002ed80u: return box_fill;
     case 0x000569b0u: return profile_item;
@@ -1097,8 +1019,6 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x0002ec90u: return box_frame;
     case 0x00032630u: return frame_begins;
     case 0x00029e50u: return load_check;
-    case 0x000344d0u: return data_region;
-    case 0x0002a350u: return leave_for_dashboard;
     case 0x000de480u: return arcade_ending;
     default: break;
     }
@@ -1106,14 +1026,8 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     if (movie) return movie;
     const RecompFunction items = sc2_guest_items_lookup(address);
     if (items) return items;
-    const RecompFunction records = sc2_records_lookup(address);
-    if (records) return records;
-    const RecompFunction rankings = sc2_rankings_lookup(address);
-    if (rankings) return rankings;
     const RecompFunction bonus = sc2_bonus_fighters_lookup(address);
     if (bonus) return bonus;
-    const RecompFunction music = sc2_guest_music_lookup(address);
-    if (music) return music;
     const RecompFunction gallery = sc2_guest_gallery_lookup(address);
     return gallery ? gallery : sc2_wm_select_lookup(address);
 }

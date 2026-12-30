@@ -6,6 +6,20 @@
   between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
 - **Link's and Heihachi's own scenes before Arcade's last fights**, from the GameCube and PS2 discs, in place of Spawn's.
   Build the guests' file (`guests.olk`) again after updating; with an older one Spawn's still play.
+- **Fighters' shadows stay dark**: they went faint or flickered when a frame ran past the Xbox's budget.
+- **The opening movie and the others take less of the processor**: the busy parts of their decoder are done natively.
+- **The menus' fades out no longer take twice as long** as on the Xbox.
+- **Sounds the game stops with a fade** fade out in place of cutting off.
+- **Link and Heihachi**: Inferno fights them with Nightmare's moves; the camera pans away after him, as on their
+  consoles; they are met as opponents in Extra Arcade, Weapon Master and the computer's teams in Team Battle, Heihachi in
+  Extra Time Attack; the results of Survival count them; they have a loading picture; reopening Weapon Master's
+  character select as Link in his fourth outfit no longer stops the game.
+- **Their weapon unlocks, Weapon Gallery and Weapon Master's select work everywhere** (Switch): the build made the game's
+  direct calls go past the port's own versions of 16 functions.
+- **Lizardman, Assassin and Berserker** have their own scenes at the end of Arcade, and show locked in the Museum's
+  Character Profiles and Character Ending, which have nothing of theirs.
+- **Character select**: the fifth column's cards slide off as the grid closes; none is left spinning on the stage select.
+- **Records' play time** counts.
 
 ## 0.4.0-beta.1
 
