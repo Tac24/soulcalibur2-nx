@@ -593,8 +593,8 @@ target_link_options(soulcalibur2
 
 nx_generate_nacp(soulcalibur2.nacp
     NAME "Soulcalibur II"
-    AUTHOR "markaurel13"
-    VERSION "0.4.0"
+    AUTHOR "markaurel13, Tac24"
+    VERSION "0.7.0"
 )
 
 nx_create_nro(soulcalibur2

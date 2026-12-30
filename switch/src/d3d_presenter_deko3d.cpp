@@ -2557,13 +2557,17 @@ static void setGamma(RecompD3dPresenter *p, const uint8_t (&ramp)[3][256]) {
     p->gamma_changed = true;
 }
 
-/* The finished image through the gamma ramp, its picture as it was kept in clean_image. */
-static void applyGamma(RecompD3dPresenter *p, DkCmdBuf cmd) {
+static bool gammaFits(const RecompD3dPresenter *p) {
+    return p->gamma_enabled && p->block_clean && p->dyn_offset + sizeof(p->gamma_ramp) + 512u <= DYN_BUF_SIZE;
+}
+
+/* The finished image through the gamma ramp, its picture as it was kept in clean_image. `kept`: the picture is the one
+   shown last, in clean_image already. */
+static void applyGamma(RecompD3dPresenter *p, DkCmdBuf cmd, bool kept) {
     p->gamma_changed = false;
     p->shown_clean = false;
-    if (!p->gamma_enabled || !p->block_clean) return;
+    if (!gammaFits(p)) return;
     p->dyn_offset = (p->dyn_offset + 255u) & ~255u;
-    if (p->dyn_offset + sizeof(p->gamma_ramp) + 256u > DYN_BUF_SIZE) return;
     const uint32_t slot = p->cur_cmd_slot, ramp = p->dyn_offset;
     memcpy(p->dyn_cpu[slot] + ramp, p->gamma_ramp, sizeof(p->gamma_ramp));
     p->dyn_offset += sizeof(p->gamma_ramp);
@@ -2571,9 +2575,11 @@ static void applyGamma(RecompD3dPresenter *p, DkCmdBuf cmd) {
     const DkImageRect full = { 0, 0, 0, p->width, p->height, 1 };
     dkCmdBufBindRenderTargets(cmd, nullptr, 0, nullptr);
     dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
-    dkCmdBufBlitImage(cmd, &p->framebuffer_views[p->current_slot], &full, &p->clean_view, &full,
-                      DkBlitFlag_FilterNearest, 0);
-    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+    if (!kept) {
+        dkCmdBufBlitImage(cmd, &p->framebuffer_views[p->current_slot], &full, &p->clean_view, &full,
+                          DkBlitFlag_FilterNearest, 0);
+        dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+    }
     p->shown_clean = true;
 
     dkCmdBufBindRenderTargets(cmd, &p->target_ptrs[p->current_slot], 1, nullptr);
@@ -4527,17 +4533,21 @@ RecompD3dPresenterError d3d_backend_submit(
         const bool keep_shown = command->data.present.keep_shown && presenter->last_presented_slot >= 0 &&
                                 presenter->last_presented_slot != presenter->current_slot;
         bool narrow = (command->data.present.effective_flags & RECOMP_PRESENT_NARROW) != 0u;
+        bool kept_clean = false;
         if (keep_shown || hold_prev_on_drop ||
             (presenter->draws_in_frame == 0u &&
              (s_clears_in_frame == 0u || (s_cur_clear_color & 0x00FFFFFFu) != 0u))) {
             if (presenter->last_presented_slot >= 0 &&
                 presenter->last_presented_slot != presenter->current_slot) {
-                DkImageRect full_rect = { 0, 0, 0, presenter->width, presenter->height, 1 };
-                dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
-                dkCmdBufBlitImage(cmd, lastShownView(presenter), &full_rect,
-                                  &presenter->framebuffer_views[presenter->current_slot], &full_rect,
-                                  DkBlitFlag_FilterNearest, 0);
-                dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+                kept_clean = presenter->shown_clean && gammaFits(presenter); // (applyGamma draws it from there)
+                if (!kept_clean) {
+                    DkImageRect full_rect = { 0, 0, 0, presenter->width, presenter->height, 1 };
+                    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+                    dkCmdBufBlitImage(cmd, lastShownView(presenter), &full_rect,
+                                      &presenter->framebuffer_views[presenter->current_slot], &full_rect,
+                                      DkBlitFlag_FilterNearest, 0);
+                    dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Descriptors | DkInvalidateFlags_Image);
+                }
                 narrow = s_last_presented_narrow; // (as it was shown, and in that shape already)
             } else {
                 dkCmdBufBindRenderTargets(cmd, &presenter->target_ptrs[presenter->current_slot], 1, nullptr);
@@ -4550,7 +4560,7 @@ RecompD3dPresenterError d3d_backend_submit(
             if (narrow) narrowCurrentImage(presenter, cmd);
         }
         s_last_presented_narrow = narrow;
-        applyGamma(presenter, cmd);
+        applyGamma(presenter, cmd, kept_clean);
 
         if (Switch_IsFpsOverlayEnabled()) {
             drawFpsOverlay(presenter, cmd, s_overlay_fps, s_overlay_ms);

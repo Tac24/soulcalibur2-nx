@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (Switch, Tac24's fork)
 
 - **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment
   between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
