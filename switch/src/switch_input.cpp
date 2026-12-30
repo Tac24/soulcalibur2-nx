@@ -689,7 +689,8 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     const bool in_fight = (cur_scene == 7u) && !fight_paused && mode != 9 && mode != 15 && mode != 16;
     // the Switch's button for each of the Xbox's A, B, X, Y
     static const u64 kPlaces[4] = { HidNpadButton_B, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_X };
-    static const u64 kMenus[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_Y, HidNpadButton_X };
+    // (each letter its own: the menus' prompts name the Xbox's buttons, as "Y change costume")
+    static const u64 kMenus[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y };
     static const u64 kGameCube[4] = { HidNpadButton_B, HidNpadButton_X, HidNpadButton_A, HidNpadButton_Y };
     const int layout = s_mod_button_layout.load(std::memory_order_acquire);
     const u64 *face = layout == LAYOUT_XBOX ? kPlaces : in_fight ? kGameCube : kMenus;

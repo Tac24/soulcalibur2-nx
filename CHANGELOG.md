@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.6 (Switch, Tac24's fork)
+
+- **GameCube layout**: X and Y in menus do what the prompts on the screen say ("Y change costume"); they were swapped.
+
 ## 0.7.5 (Switch, Tac24's fork)
 
 - **Character select is smoother when a costume changes**: only each fighter's first was loaded ahead; the others are now
