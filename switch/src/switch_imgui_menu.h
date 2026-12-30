@@ -17,5 +17,7 @@ ImDrawData *SwitchImGui_BuildModMenu(
     bool hd_mipmaps,
     int aniso_level,
     int msaa_level,
+    bool fill_screen,
+    int picture_shape,
     int cursor,
     bool applied);

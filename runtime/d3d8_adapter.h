@@ -34,6 +34,16 @@ uint32_t recomp_d3d8_swap_counter(void);
 /* Optional host hook run once per Swap, after the frame counter updates. */
 extern void (*recomp_d3d_present_hook)(uint32_t swap_counter);
 
+/* The picture's shape, in the game's 16:9 mode: its fights 16:9 and the rest 4:3, each in its right shape; all of it
+   over the whole width, the menus and the 2D a third too wide (as the Xbox's own on a 16:9 television); or all 4:3. */
+enum { SC2_PICTURE_WIDE_FIGHTS = 0, SC2_PICTURE_STRETCHED = 1, SC2_PICTURE_4_3 = 2 };
+extern int sc2_picture_shape;
+/* The frame being drawn is to be shown 4:3 / is a 16:9 one whose 2D is to be narrowed to its shape. */
+bool sc2_frame_narrow(void);
+bool sc2_frame_narrow_2d(void);
+/* In a present's effective_flags (the Switch's presenter): show the frame 4:3, black at the sides. */
+#define RECOMP_PRESENT_NARROW 0x100u
+
 #ifdef __cplusplus
 }
 #endif

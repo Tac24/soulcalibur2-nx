@@ -317,6 +317,7 @@ set(GAME_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_wm_select.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_bonus_fighters.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_movie.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/sc2_crossfade.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/overlay_text.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/x87_math/sin.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../runtime/x87_math/cos.c

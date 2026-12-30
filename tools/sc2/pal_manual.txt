@@ -93,3 +93,4 @@
 # --- the movies' decoder (sc2_movie.c): shape-only matches, the same instructions throughout
 0x00134930 0x00139b20   # named where the USA program names it (0x12e6cc, PAL 0x1338ac)
 0x0013be20 0x00141010   # the same (0x12d802, 0x12e72e, 0x12e73f; PAL 0x1329e2, 0x13390e, 0x13391f)
+0x00177110 0x0017c338   # the 16:9 camera's horizontal scale (0.854957, then 1.1): the same 8 bytes, once in each, read by one fld

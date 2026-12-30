@@ -12,6 +12,7 @@
 #include "stop_report.h"
 #include "switch_d3d_worker.h"
 #include "switch_tex_xform.h"
+#include "sc2_crossfade.h"
 #include "xapi_time_adapter.h"
 
 extern uint32_t sc2_scene;
@@ -2521,6 +2522,104 @@ static void composite_clip(uint32_t device, float out[16])
     multiply(model_composite, mapping, out, "composite");
 }
 
+/* Stage 0 has a texture (a resource, or one written inline in the push buffer). */
+static bool stage0_textured(uint32_t device)
+{
+    RecompD3dTextureDesc inline_texture;
+    return *recomp_memory_u32(device + 0xb68u) != 0u || recomp_d3d8_resource_inline_texture(0u, &inline_texture);
+}
+
+/* A fixed-function draw through an orthographic projection: 2D art drawn through SetModelView, or the device's own
+   transforms. (Its clip w is a constant; the composite's viewport mapping leaves w as it is.) */
+static bool draw_is_flat(uint32_t device)
+{
+    const float *t = model_view_active ? model_composite : (const float *)recomp_memory(device + 0x880u, 64u);
+    return t[3] == 0.0f && t[7] == 0.0f && t[11] == 0.0f && t[15] != 0.0f;
+}
+
+/* The 2D in SC2's 16:9 mode: the game lays its menus, screens and HUD out on the same 640x480 as in 4:3, which the
+   16:9 picture stretched by a third (as the Xbox's own on a 16:9 television). Screen-space draws (pretransformed, or
+   through an orthographic projection) on the 640x480 picture are drawn 3/4 as wide about its middle, so the 2D keeps
+   its shape, as a 4:3 picture in the middle of the 16:9 one; ones across the whole width (backgrounds, fades, screen
+   effects) still cover it, points at the left or right edge stay there, and a narrow piece at an edge (the select
+   frame's pillars) stays at it. True when the draw was narrowed. */
+static bool widescreen_2d(const RecompD3dVertexLayout *layout, RecompD3dPresenterDrawCommand *draw,
+                          const float viewport[6], bool textured, uint8_t **packed, float *moved_by)
+{
+    if (!sc2_frame_narrow_2d() || viewport[2] != 640.0f || viewport[3] < 448.0f ||
+        draw->vertex_count == 0u)
+        return false;
+    /* (not the 3D picture's sprites: the effects' billboards (Inferno's and Charade's flames, smoke, sparks), which
+       0x2C8F0 and 0x2CA40 place where the camera sees their points and draw through the orthographic transform, are
+       already where the 16:9 picture has them; narrowed, they slid toward its middle, off the fighters) */
+    const uint32_t caller = *recomp_memory_u32(recomp_runtime.registers.esp);
+    if (caller == 0x0002ca32u || caller == 0x0002cbb8u) return false;
+    const uint8_t *bytes = (const uint8_t *)draw->vertex_bytes;
+    const uint32_t stride = draw->vertex_stride, at = layout->position_offset;
+    float low = 1e30f, high = -1e30f;
+    for (uint32_t i = 0u; i < draw->vertex_count; ++i) {
+        float position[3];
+        memcpy(position, bytes + (size_t)i * stride + at, sizeof position);
+        float x = position[0];
+        if (!layout->pretransformed) {   /* to the viewport's pixels through the orthographic transform */
+            const float *t = draw->transform;
+            const float clip = position[0] * t[0] + position[1] * t[4] + position[2] * t[8] + t[12];
+            x = viewport[0] + (clip + 1.0f) * 0.5f * viewport[2];
+        }
+        if (x < low) low = x;
+        if (x > high) high = x;
+    }
+    const float left = viewport[0], right = viewport[0] + viewport[2], centre = left + viewport[2] * 0.5f;
+    if (low <= left + 1.0f && high >= right - 1.0f) return false;
+    const float *t = draw->transform;
+    /* (a band or panel out to an edge, a quarter of the width or more, or a plain colour's piece of one: the ends of
+       the bar under a fight's subtitles, which left gaps between them and its middle; a narrow textured piece
+       there, a frame's pillar, keeps its shape and moves with the edge, shift pixels, so it is still at it) */
+    const bool touches = low <= left + 1.0f || high >= right - 1.0f;
+    const bool at_edge = touches && (high - low >= viewport[2] * 0.25f || !textured);
+    const float shift = !touches || at_edge ? 0.0f
+                        : low <= left + 1.0f ? low - (centre + (low - centre) * 0.75f)
+                                             : high - (centre + (high - centre) * 0.75f);
+    *moved_by = shift;
+    if (!layout->pretransformed && (!at_edge || fabsf(t[0]) < 1e-12f || t[1] != 0.0f)) {
+        /* (the whole draw through its transform; one at an edge whose x is not the position's own, turned or
+           sheared, is left as it is) */
+        if (at_edge) return false;
+        draw->transform[0] *= 0.75f;
+        draw->transform[4] *= 0.75f;
+        draw->transform[8] *= 0.75f;
+        draw->transform[12] = draw->transform[12] * 0.75f + shift * 2.0f / viewport[2] * draw->transform[15];
+        return true;
+    }
+    if (*packed == NULL) {
+        const size_t size = (size_t)stride * draw->vertex_count;
+        uint32_t unused = 0u;
+        *packed = Switch_D3dWorkerIsActive() ? Switch_D3dWorkerAllocPushBytes((uint32_t)size, &unused)
+                                             : Switch_PresenterAllocPayload(size);
+        if (*packed == NULL) *packed = malloc(size);
+        if (*packed == NULL) recomp_stop(2, "d3d8:draw-vertex-allocation");
+        memcpy(*packed, bytes, (size_t)stride * draw->vertex_count);
+        draw->vertex_bytes = *packed;
+    }
+    /* Each vertex moves 3/4 of the way to the middle, but in a band or panel out to an edge one at the picture's left
+       or right edge stays there: what the game builds out to an edge (the versus screen's name bars, the menus'
+       panels, in pieces) still reaches it, its inner end moving in with the rest, and the pieces still meet. */
+    for (uint32_t i = 0u; i < draw->vertex_count; ++i) {
+        uint8_t *v = *packed + (size_t)i * stride + at;
+        float position[3];
+        memcpy(position, v, sizeof position);
+        float x = position[0];
+        if (!layout->pretransformed)
+            x = left + ((position[0] * t[0] + position[1] * t[4] + position[2] * t[8] + t[12]) + 1.0f) * 0.5f * viewport[2];
+        if (at_edge && (x <= left + 1.0f || x >= right - 1.0f)) continue;
+        const float moved = centre + (x - centre) * 0.75f + shift;
+        if (layout->pretransformed) position[0] = moved;
+        else position[0] += (moved - x) * 2.0f / viewport[2] / t[0];
+        memcpy(v, &position[0], sizeof position[0]);
+    }
+    return true;
+}
+
 static inline uint64_t read_cntpct(void)
 {
     uint64_t val;
@@ -2875,7 +2974,9 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         recomp_stop(2, "d3d8:draw-vertex-layout:%08x:%u:raw=%08x:program=%u:ret=%08x:prim=%u:n=%u", draw->fvf, stride,
             *recomp_memory_u32(device + 0x380u), draw->program_count,
             *recomp_memory_u32(recomp_runtime.registers.esp), primitive, count);
-    const bool offload_gather = Switch_D3dWorkerIsActive() && gather.active &&
+    /* (2D that may be narrowed needs its vertices here: widescreen_2d) */
+    const bool narrow_2d = !program && sc2_frame_narrow_2d() && (layout.pretransformed || draw_is_flat(device));
+    const bool offload_gather = Switch_D3dWorkerIsActive() && gather.active && !narrow_2d &&
         !points && !quads && !line_strip && primitive != 2u &&
         gather.count <= 8u && recomp_d3d8_presenter() != NULL &&
         !(layout.pretransformed && !program && *recomp_memory_u32(device + PIXEL_HANDLE) == 0u &&
@@ -3208,6 +3309,15 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         draw->scissor[2] = (int32_t)(viewport.x + viewport.width);
         draw->scissor[3] = (int32_t)(viewport.y + viewport.height);
     }
+    float moved_by = 0.0f;
+    if (narrow_2d && widescreen_2d(&layout, draw, draw->viewport, stage0_textured(device), &packed, &moved_by) &&
+        scissors != 0u) {
+        const float left = draw->viewport[0], width = draw->viewport[2], centre = left + width * 0.5f;
+        if ((float)draw->scissor[0] > left + 1.0f)
+            draw->scissor[0] = (int32_t)floorf(centre + ((float)draw->scissor[0] - centre) * 0.75f + moved_by);
+        if ((float)draw->scissor[2] < left + width - 1.0f)
+            draw->scissor[2] = (int32_t)ceilf(centre + ((float)draw->scissor[2] - centre) * 0.75f + moved_by);
+    }
     const bool native_line = primitive == 2u && !program && draw->fvf == 0x42u &&
         *recomp_memory_u32(device + 0xb68u) == 0u && *recomp_memory_u32(0x0015e528u) == 0u;
     /* shortcut: polygon EdgeAntiAlias (the mirror shards at 0x277950) draws
@@ -3316,6 +3426,9 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
         draw->line_width = line_width();
         draw->line_antialias = state->edge_antialias != 0u;
     } else if (primitive == 2u) expanded = widen_lines(program || !layout.pretransformed, draw);
+    const void *const own_vertices = draw->vertex_bytes;
+    if (narrow_2d) sc2_crossfade_fit(draw);
+    const bool crossfaded = draw->vertex_bytes != own_vertices;   /* (its vertices are the crossfade's own) */
     /* The free camera's clean view leaves out the game's 2D overlay (life
        bars, timer, names, menus): fixed-function draws already in screen
        space. Screen-space effect passes run a pixel shader and are kept. The
@@ -3324,11 +3437,11 @@ static void submit_draw(uint32_t primitive, uint32_t count, uint32_t vertices,
     if (!(layout.pretransformed && !program && *recomp_memory_u32(device + PIXEL_HANDLE) == 0u &&
             recomp_scene_freeze_overlay_hidden())) {
         if (use_worker_slot) {
-            const bool copy_vtx = !(gather_first != UINT32_MAX && packed == NULL && expanded == NULL);
+            const bool copy_vtx = crossfaded || !(gather_first != UINT32_MAX && packed == NULL && expanded == NULL);
             if (xf.active) Switch_D3dWorkerSetDrawTexXform(worker_slot, &xf);
             if (!Switch_D3dWorkerCommitDraw(worker_slot, worker_tq0, false, copy_vtx, direct_idx_smallest)) {
                 Switch_D3dWorkerFlush();
-                if (direct_idx_smallest != 0u && count <= 65536u) {
+                if (direct_idx_smallest != 0u && !crossfaded && count <= 65536u) {
                     const uint16_t *src_idx = (const uint16_t *)draw->index_bytes;
                     for (uint32_t i = 0u; i < count; ++i) s_shifted_indices[i] = (uint16_t)(src_idx[i] - direct_idx_smallest);
                     draw->index_bytes = s_shifted_indices;
