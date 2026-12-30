@@ -4,6 +4,8 @@
 
 - **The easy builder** (tools/easy-build): `soulcalibur2.nro` made from your own `Default.xbe` with one file to start, on
   Windows, Mac or Linux.
+- **Character select**: `guests.olk` is kept open between fighters and costumes. Opening it again for each took 40 to 130 ms
+  of the SD card's time, the stutter when changing them.
 - **"X: Change Costume"** again: 0.7.9's prompt still showed Y, which the game has a second number for.
 
 ## 0.7.9 (Switch, Tac24's fork)

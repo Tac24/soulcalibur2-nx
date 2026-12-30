@@ -432,6 +432,7 @@ target_link_options(soulcalibur2
     -Wl,--wrap=CreateFileA
     -Wl,--wrap=ReadFile
     -Wl,--wrap=CloseHandle
+    -Wl,--wrap=GetFileAttributesA
     -Wl,--wrap=sub_000843D0
     -Wl,--wrap=sub_0004B630
     -Wl,--wrap=sub_0004D090

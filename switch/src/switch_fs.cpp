@@ -9,6 +9,7 @@
 #include <atomic>
 #include <mutex>
 #include <thread>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -91,6 +92,7 @@ int __real_ReadFile(
     uint32_t *lpNumberOfBytesRead, void *lpOverlapped);
 
 int __real_CloseHandle(void *hObject);
+uint32_t __real_GetFileAttributesA(const char *lpFileName);
 
 namespace {
 std::mutex g_olk_mtx;
@@ -281,6 +283,53 @@ private:
 
 OlkSelectCache g_select_cache;
 std::string g_olk_path;
+
+/* The game opens guests.olk again for every costume it reads, and opening it on the SD card takes 40 to 130 ms (several
+   look-ups of the path, then the file itself). A handle the game closes is kept for its next opening instead; one is
+   never lent twice at a time, so each keeps its own place in the file. */
+class OlkHandlePool {
+public:
+    void *take(const char *path, uint32_t access, uint32_t disposition, uint32_t flags) {
+        if (disposition != 3u) return nullptr; // OPEN_EXISTING
+        for (size_t i = 0; i < idle_.size(); ++i) {
+            const auto known = lent_.find(idle_[i]);
+            if (known == lent_.end() || known->second.path != path || known->second.access != access ||
+                known->second.flags != flags) continue;
+            void *handle = idle_[i];
+            if (lseek(*(const int *)handle, 0, SEEK_SET) != 0) return nullptr;
+            idle_.erase(idle_.begin() + (ptrdiff_t)i);
+            return handle;
+        }
+        return nullptr;
+    }
+    void opened(void *handle, const char *path, uint32_t access, uint32_t flags) { lent_[handle] = {path, access, flags}; }
+    /* True when the handle is kept; false when it is to be closed for real. */
+    bool give(void *handle) {
+        const auto known = lent_.find(handle);
+        if (known == lent_.end()) return false;
+        for (void *idle : idle_) if (idle == handle) return true;
+        if (idle_.size() < 4u) { idle_.push_back(handle); return true; }
+        lent_.erase(known);
+        return false;
+    }
+    bool holds(const char *path) const {
+        for (const auto &known : lent_) if (known.second.path == path) return true;
+        return false;
+    }
+private:
+    struct Opened { std::string path; uint32_t access; uint32_t flags; };
+    std::unordered_map<void *, Opened> lent_;
+    std::vector<void *> idle_;
+};
+OlkHandlePool g_olk_pool; // under g_olk_mtx
+uint32_t g_olk_attributes = 0u; // of the file, while the pool holds it
+
+void logSlowOpen(const char *what, uint64_t since) {
+    static std::atomic<uint32_t> s_slow_opens{0};
+    const uint64_t dt = armGetSystemTick() - since;
+    if (dt > 76800ULL && s_slow_opens.fetch_add(1, std::memory_order_relaxed) < 100u)
+        printf("[SlowOpen] scene=%u %s %.1fms\n", sc2_scene, what, (double)dt / 19200.0);
+}
 } // namespace
 
 uint64_t SwitchFS_LastDiscIoTick(void) {
@@ -303,10 +352,20 @@ void *__wrap_CreateFileA(
     void *hTemplateFile)
 {
     const uint32_t share_all = dwShareMode | 0x7u; /* FILE_SHARE_READ | WRITE | DELETE */
+    const bool olk = isOlkRead(lpFileName, dwDesiredAccess);
+    if (olk) {
+        std::lock_guard<std::mutex> lk(g_olk_mtx);
+        if (void *kept = g_olk_pool.take(lpFileName, dwDesiredAccess, dwCreationDisposition, dwFlagsAndAttributes)) {
+            g_olk_handles.insert(kept);
+            return kept;
+        }
+    }
+    const uint64_t open_from = armGetSystemTick();
     void *res = __real_CreateFileA(
         lpFileName, dwDesiredAccess, share_all,
         lpSecurityAttributes, dwCreationDisposition,
         dwFlagsAndAttributes, hTemplateFile);
+    if (olk) logSlowOpen("open", open_from);
     if (lpFileName && (dwDesiredAccess & 0x40000000u) != 0u &&
         (strstr(lpFileName, "sc2_") != nullptr || strstr(lpFileName, "SaveMeta") != nullptr)) {
         printf("[SwitchFS] Save write CreateFileA('%s', disp=%u, orig_share=0x%x) -> %p\n",
@@ -314,9 +373,10 @@ void *__wrap_CreateFileA(
     }
     if (res != (void *)(intptr_t)-1 && isDiscAssetRead(lpFileName, dwDesiredAccess)) {
         s_last_disc_io_tick.store(armGetSystemTick(), std::memory_order_release);
-        if (isOlkRead(lpFileName, dwDesiredAccess)) {
+        if (olk) {
             std::lock_guard<std::mutex> lk(g_olk_mtx);
             g_olk_handles.insert(res);
+            g_olk_pool.opened(res, lpFileName, dwDesiredAccess, dwFlagsAndAttributes);
             if (g_olk_path.empty()) g_olk_path = lpFileName;
         }
     }
@@ -326,9 +386,28 @@ void *__wrap_CreateFileA(
 int __wrap_CloseHandle(void *hObject) {
     {
         std::lock_guard<std::mutex> lk(g_olk_mtx);
-        g_olk_handles.erase(hObject);
+        if (g_olk_handles.erase(hObject) != 0u && g_olk_pool.give(hObject)) return 1;
     }
     return __real_CloseHandle(hObject);
+}
+
+/* (asked by the kernel before every opening) */
+uint32_t __wrap_GetFileAttributesA(const char *lpFileName) {
+    const bool olk = isOlkRead(lpFileName, 0u);
+    if (olk) {
+        std::lock_guard<std::mutex> lk(g_olk_mtx);
+        if (g_olk_attributes != 0u && g_olk_pool.holds(lpFileName)) return g_olk_attributes;
+    }
+    const uint64_t from = armGetSystemTick();
+    const uint32_t attributes = __real_GetFileAttributesA(lpFileName);
+    if (olk) {
+        logSlowOpen("look-up", from);
+        if (attributes != 0xffffffffu) {
+            std::lock_guard<std::mutex> lk(g_olk_mtx);
+            g_olk_attributes = attributes;
+        }
+    }
+    return attributes;
 }
 
 int __wrap_ReadFile(
