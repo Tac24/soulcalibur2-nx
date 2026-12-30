@@ -984,16 +984,16 @@ static void final_scene(void)
     if (track != NULL) *track = kept;
 }
 
-/* 0x27120(text): the number in a text after one of its codes. $Q and a number draws a button's picture (0x27D85, which
-   asks from 0x27D8F): 2 X, 3 Y, 4 A, 5 B. A host with its own places for the buttons can give another. */
+/* 0x1AF90(picture, ...), thiscall: puts a button's picture in the list to draw, for both of the game's text printers
+   (0x21DC0, 0x27A20: "$Q" and a number). 2 X, 3 Y, 4 A, 5 B; 12, 13 and 14 are A, B and Y again. A host with its own
+   places for the buttons can give another. */
 uint32_t (*sc2_button_picture)(uint32_t picture);
-extern void sub_00027120(void);
-static void text_number(void)
+extern void sub_0001AF90(void);
+static void button_picture(void)
 {
-    const uint32_t from = *recomp_memory_u32(recomp_runtime.registers.esp);
-    sub_00027120();
-    if (from == 0x00027D94u && sc2_button_picture != NULL)
-        recomp_runtime.registers.eax = sc2_button_picture(recomp_runtime.registers.eax);
+    uint32_t *picture = recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    if (sc2_button_picture != NULL) *picture = sc2_button_picture(*picture);
+    sub_0001AF90();
 }
 
 RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
@@ -1018,7 +1018,7 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     case 0x0006b000u: return cursor_move;
     case 0x000698d0u: return character_available_bonus;
     case 0x000566f0u: return weapon_item;
-    case 0x00027120u: return text_number;
+    case 0x0001af90u: return button_picture;
     case 0x00036a70u: return roster_place;
     case 0x00036a40u: return roster_character;
     case 0x000f1390u: return character_float;
