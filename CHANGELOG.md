@@ -2,83 +2,67 @@
 
 ## 0.8.0 (Switch, Tac24's fork)
 
-- **The easy builder** (tools/easy-build): `soulcalibur2.nro` made from your own `Default.xbe` with one file to start, on
+- **Character select no longer stutters** when changing fighters or costumes: `guests.olk` stays open, where opening it
+  again each time took 40 to 130 ms.
+- **"X: Change Costume"**: with the GameCube layout, the character select's prompt shows X, the button that does it.
+- **Cleaner sound**: short sounds, the menus' above all, no longer break up or lose their ends, and loud ones are no
+  longer altered.
+- **The easy builder** (tools/easy-build): makes `soulcalibur2.nro` from your own `Default.xbe` with one file to start, on
   Windows, Mac or Linux.
-- **Character select**: `guests.olk` is kept open between fighters and costumes. Opening it again for each took 40 to 130 ms
-  of the SD card's time, the stutter when changing them.
-- **"X: Change Costume"** again: 0.7.9's prompt still showed Y, which the game has a second number for.
-- **Sound**: short sounds (the menus' above all) no longer break up or lose their ends. A voice keeps two frames' worth
-  in hand rather than one or less, plays out what it has when the game is done with it, and loud sounds are no longer
-  smoothed at every frame.
-
 
 ## 0.7.0 (Switch, Tac24's fork)
 
-- **"X: Change Costume"**: the character select's prompt names X in the GameCube layout, as X does it.
-- **Costumes** past the first are no longer loaded ahead, which made changing them slower.
+Build `guests.olk` again when coming from another version: Link's and Heihachi's additions come from it.
 
-- **Character select**: 0.7.5 held HD textures to a few a frame, which made changing a fighter or costume slower. That is
-  undone, and the other costumes load ahead only while the game itself loads nothing.
-- **GameCube layout**: X changes the costume on the character select (its prompt still names the Xbox's Y).
+**Picture**
 
+- **Fill Screen** (Mod Menu, on by default): no more black bars at the top and bottom; the picture fills the screen's
+  height as on the GameCube and PS2. Off, it is as the Xbox shows it.
+- **Picture Shape** (Mod Menu): **16:9 Fights** (the default) shows fights 16:9 with their life bars and text in the right
+  shape, and menus, select screens and movies 4:3. **Stretched** has the menus fill the width; **4:3** shows the whole
+  game as on a 4:3 television.
+- **Widescreen fights in their right shape**: the game's own 16:9 mode drew them about 6% too wide.
+- **The quick fades to and from black** are back, while the game loads too, and the menus' fades out no longer take twice
+  as long as on the Xbox.
+- **After a match, the next screen's background no longer shows** while the game loads.
+- **Fighters' shadows stay dark**: they went faint or flickered when a frame ran long.
 
-- **The controller settings show the GameCube layout as it is**: they listed the Xbox's buttons (A guard, X horizontal).
-  Types A, B and C are now the game's own with the GameCube's buttons, and a set of your own does what it shows.
+**Controls and menus**
 
-- **GameCube layout**: X and Y in menus do what the prompts on the screen say ("Y change costume"); they were swapped
+- **GameCube buttons** (Mod Menu, Button Layout; the default for a new setup): A horizontal, B guard, X kick and Y vertical
+  in fights, and A to confirm in menus. The Xbox layout is still there; the mixed Nintendo one is gone.
+- **The controller settings show the GameCube layout as it is**, for types A, B and C and for a set of your own.
+- **The Exhibition Theater** and the Museum's other viewers take a menu's buttons, A to confirm.
+- **Character select**: the fifth column's cards slide off as the grid closes; none is left spinning on the stage select.
 
-- **Character select is smoother when a costume changes**: only each fighter's first was loaded ahead; the others are now
-  too, with title override. HD textures of a new fighter come in over a few frames, not all in one.
-- **Button Layout** has GameCube and Xbox only. Nintendo, a mix of the two, is gone: it becomes GameCube.
+**Movies and sound**
 
-- **GameCube buttons** (Mod Menu, Button Layout): A horizontal, B guard, X kick and Y vertical in fights, and A to confirm
-  in menus. The default for a new setup; choose it once if you had another.
-- **The Exhibition Theater** and the Museum's other viewers take a menu's buttons, A to confirm, but in the Xbox layout.
-- **Link's and Heihachi's Character Profiles**: the viewer showed them with Spawn's camera (Link too low in the picture)
-  and listed Spawn's voice lines. They have their own, from the GameCube and PS2 discs: build `guests.olk` again.
-- **Link's victory tune** from your GameCube disc plays when he wins, in place of the usual one: build `guests.olk` again.
-
-- **The whole game is louder**, most of all the menus, music and speech, which were kept as low as the busiest fights.
-
-- **Movies are louder**: they were kept as low as fights are, which need room for many sounds at once.
-
-- **Movies play smoothly** (Switch): a new frame was taken for the last one, and not shown, when the left edge of the
-  picture hadn't changed.
-- **The opening movie is back** (Switch): it had been left out. A, B or + skips it and the logos, and **Opening Movie** in
-  the Mod Menu turns it off.
-
-- **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment
-  between two moves. They are now hidden until he takes them out, as on the GameCube, in replays too.
-- **Link's and Heihachi's own scenes before Arcade's last fights**, from the GameCube and PS2 discs, in place of Spawn's.
-  Build the guests' file (`guests.olk`) again after updating; with an older one Spawn's still play.
-- **The quick fades to and from black** (Switch): the game does them with the Xbox's gamma ramp, which the Switch's
-  picture left out, so screens cut from one to the next. They fade now, while the game loads too.
-- **Link and Heihachi in the Records**: they have play counts, win ratios and rows in the modes' rankings of their own,
-  where their plays counted as Spawn's and their results were not taken. A save made before loads as it was.
-- **Link's theme**: The Legend of Zelda's music plays where the GameCube plays it: Arcade's destined battle against him,
-  his profile, the Exhibition Theater, and fights with him in several modes when the stage's own music is the first.
-  It comes from your GameCube disc: build `guests.olk` again.
-- **Fighters' shadows stay dark**: they went faint or flickered when a frame ran past the Xbox's budget.
-- **The opening movie and the others take less of the processor**: the busy parts of their decoder are done natively.
-- **The menus' fades out no longer take twice as long** as on the Xbox.
+- **Movies play smoothly** and take less of the processor.
+- **The opening movie is back**. A, B or + skips it and the logos, and **Opening Movie** in the Mod Menu turns it off.
+- **The whole game is louder**, movies, menus, music and speech most of all.
 - **Sounds the game stops with a fade** fade out in place of cutting off.
-- **Link and Heihachi**: Inferno fights them with Nightmare's moves; the camera pans away after him, as on their
-  consoles; they are met as opponents in Extra Arcade, Weapon Master and the computer's teams in Team Battle, Heihachi in
-  Extra Time Attack; the results of Survival count them; they have a loading picture; reopening Weapon Master's
-  character select as Link in his fourth outfit no longer stops the game.
-- **Their weapon unlocks, Weapon Gallery and Weapon Master's select work everywhere** (Switch): the build made the game's
-  direct calls go past the port's own versions of 16 functions.
+
+**Link and Heihachi**
+
+- **Link's theme**: The Legend of Zelda's music plays where the GameCube plays it, such as Arcade's destined battle against
+  him, his profile and the Exhibition Theater. His own **victory tune** plays when he wins.
+- **Link's bow, arrow, bomb and boomerang** stay hidden until he takes them out, in replays too.
+- **Their own scenes before Arcade's last fights**, in place of Spawn's.
+- **Their own Character Profiles**: the right camera, where Link stood too low in the picture, and their own voice lines.
+- **Their own Records**: play counts, win ratios and rows in the modes' rankings, which counted as Spawn's. An older save
+  loads as it was.
+- **Opponents in more modes**: both in Extra Arcade, Weapon Master and the computer's teams in Team Battle, and Heihachi in
+  Extra Time Attack. Survival's results count them.
+- **Inferno** fights them with Nightmare's moves, and the camera pans away after him, as on their consoles.
+- **Their weapon unlocks, Weapon Gallery and Weapon Master's select** work everywhere.
+- They have a loading picture, and reopening Weapon Master's character select as Link in his fourth outfit no longer stops
+  the game.
+
+**Everything else**
+
 - **Lizardman, Assassin and Berserker** have their own scenes at the end of Arcade, and show locked in the Museum's
   Character Profiles and Character Ending, which have nothing of theirs.
-- **Character select**: the fifth column's cards slide off as the grid closes; none is left spinning on the stage select.
 - **Records' play time** counts.
-- **Fill Screen** (Switch, Mod Menu, on by default): the black bars at the top and bottom of the picture are gone, and it
-  fills the screen's height as on the GameCube and PS2. Off, the picture is as the Xbox shows it.
-- **Widescreen fights in their right shape**: the game's own 16:9 mode drew them about 6% too wide.
-- **Picture Shape** (Switch, Mod Menu): **16:9 Fights** (the default) shows the fights 16:9 with their life bars and text in
-  the right shape, and the menus, select screens and movies 4:3, black at the sides, where they were a third too wide.
-  **Stretched** has the menus fill the width as before; **4:3** shows the whole game as on a 4:3 television.
-- **After a match, the next screen's background no longer shows** while the game loads: the last frame stays.
 
 ## 0.4.0-beta.1
 
