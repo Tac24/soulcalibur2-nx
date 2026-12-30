@@ -13,6 +13,7 @@ bool SwitchModMenu_GetHdMipmaps(void);
 int SwitchModMenu_GetAnisoLevel(void);
 int SwitchModMenu_GetMsaaLevel(void);
 int SwitchModMenu_GetMsaaLevelUi(void);
+bool SwitchModMenu_GetFillScreen(void);
 int SwitchModMenu_GetCursor(void);
 bool SwitchModMenu_WasApplied(void);
 void SwitchModMenu_ResetPauseState(void);

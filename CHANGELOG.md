@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fill Screen** (Switch, Mod Menu, on by default): the black bars at the top and bottom of the picture are gone, and it
+  fills the screen's height as on the GameCube and PS2. Off, the picture is as the Xbox shows it.
+- **Widescreen fights in their right shape**: the game's own 16:9 mode drew them about 6% too wide.
+
 ## 0.4.0-beta.1
 
 The bonus fighters unlock as on the Xbox, the menus' lettering in HD from the texture pack, weapon swing sounds, and

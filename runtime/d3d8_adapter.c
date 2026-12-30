@@ -677,6 +677,22 @@ static void clear(void)
     recomp_runtime.registers.esp = entry + 28u;
 }
 
+/* The game's 16:9 camera in its right shape. 0x29100 makes the camera every frame from a horizontal scale of 0.854957
+   (0x177110, read there alone) and a vertical one of 1.397421: 0.612 of the vertical, where the 4:3 game has 0.77 and
+   the same picture shown 16:9 needs 0.77 x 3/4, so the fights came out 6% too wide. Set at the source, before each
+   frame, so the matrices the game makes its fighters' composites and effects from have it too. Only in the fights
+   (scene [0x398700] 7, but for its versus screen, step [0x398942] 2) and the attract mode's profiles (9): the select
+   screens' models stand among 2D laid out for the game's own. (After tmcleroy/soulcalibur2-recomp's
+   follow_frame_shape.) */
+static void widescreen_camera(void)
+{
+    if (*(const uint8_t *)recomp_memory(0x0038f908u, 1u) == 0u) return;   /* (not the 16:9 mode) */
+    const uint32_t scene = *recomp_memory_u32(0x00398700u);
+    const bool fight = (scene == 7u && *(const int16_t *)recomp_memory(0x00398942u, 2u) != 2) || scene == 9u;
+    const float horizontal = fight ? 1.397421f * 0.77f * 0.75f : 0.854957f;
+    recomp_guest_store(0x00177110u, &horizontal, sizeof horizontal);
+}
+
 static void swap(void)
 {
     const uint32_t entry = recomp_runtime.registers.esp;
@@ -697,6 +713,7 @@ static void swap(void)
     /* (clean view, the HUD hidden: a match's letterbox left off, the picture filling the window) */
     recomp_d3d_present_crop = recomp_scene_freeze_overlay_hidden() ? letterbox_share : 0.0f;
     recomp_d3d8_submit(&result.command);
+    widescreen_camera();
     back_buffer_displayed = true;
     back_buffer_saved = false;
     if (display_mode_pending) {

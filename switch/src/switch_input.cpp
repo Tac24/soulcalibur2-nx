@@ -29,6 +29,7 @@ static std::atomic<bool> s_mod_hd_available{false};
 static std::atomic<bool> s_mod_hd_mipmaps{true};
 static std::atomic<int>  s_mod_aniso_level{1}; // 0=OFF(1x), 1=4x, 2=8x, 3=16x
 static std::atomic<int>  s_mod_msaa_level{0};  // 0=OFF, 1=2x, 2=4x
+static std::atomic<bool> s_mod_fill_screen{true}; // the Xbox's black bars above and below left off
 static std::atomic<int>  s_mod_cursor{0};
 static std::atomic<bool> s_mod_unlock_applied{false};
 static bool s_mod_config_loaded = false;
@@ -54,7 +55,8 @@ static void applyHdTexturesConfig(bool enabled) {
 }
 
 static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_textures,
-                          bool hd_mipmaps = true, int aniso_level = 1, int msaa_level = 0) {
+                          bool hd_mipmaps = true, int aniso_level = 1, int msaa_level = 0,
+                          bool fill_screen = true) {
     mkdir("sdmc:/switch/soulcalibur2", 0777);
     mkdir("sdmc:/switch/soulcalibur2/save", 0777);
     FILE *f = fopen(MOD_CONFIG_PATH, "w");
@@ -65,6 +67,7 @@ static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_texture
         fprintf(f, "hd_mipmaps=%s\n", hd_mipmaps ? "ON" : "OFF");
         fprintf(f, "aniso_level=%d\n", aniso_level);
         fprintf(f, "msaa_level=%d\n", msaa_level);
+        fprintf(f, "fill_screen=%s\n", fill_screen ? "ON" : "OFF");
         fclose(f);
     }
 }
@@ -81,6 +84,7 @@ static void loadOrCreateModConfig(void) {
         s_mod_hd_mipmaps.store(true, std::memory_order_release);
         s_mod_aniso_level.store(1, std::memory_order_release);
         s_mod_msaa_level.store(0, std::memory_order_release);
+        s_mod_fill_screen.store(true, std::memory_order_release);
         saveModConfig(false, false, hd_avail);
         applyHdTexturesConfig(hd_avail);
         printf("[ModMenu] Created default %s (unlock_all=OFF, button_layout=XBOX, hd_textures=%s)\n",
@@ -96,11 +100,13 @@ static void loadOrCreateModConfig(void) {
     bool hd_mipmaps = true;
     int aniso_level = 1;
     int msaa_level = 0;
+    bool fill_screen = true;
     bool saw_unlock = false;
     bool saw_layout = false;
     bool saw_mipmaps = false;
     bool saw_aniso = false;
     bool saw_msaa = false;
+    bool saw_fill = false;
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "unlock_all=", 11) == 0) {
             saw_unlock = true;
@@ -144,6 +150,12 @@ static void loadOrCreateModConfig(void) {
                 msaa_level = m;
                 saw_msaa = true;
             }
+        } else if (strncmp(line, "fill_screen=", 12) == 0) {
+            saw_fill = true;
+            const char *p = line + 12;
+            if (strncmp(p, "OFF", 3) == 0 || strncmp(p, "off", 3) == 0 || p[0] == '0') {
+                fill_screen = false;
+            }
         } else if (strncmp(line, "msaa_2x=", 8) == 0) {
             const char *p = line + 8;
             if (strncmp(p, "OFF", 3) == 0 || strncmp(p, "off", 3) == 0 || p[0] == '0') {
@@ -157,9 +169,9 @@ static void loadOrCreateModConfig(void) {
     if (!hd_avail) {
         hd_tex = false;
     }
-    if (!saw_unlock || !saw_layout || !saw_hd_tex || !saw_mipmaps || !saw_aniso || !saw_msaa ||
+    if (!saw_unlock || !saw_layout || !saw_hd_tex || !saw_mipmaps || !saw_aniso || !saw_msaa || !saw_fill ||
         (hd_tex != hd_tex_in_file)) {
-        saveModConfig(val, nintendo, hd_tex, hd_mipmaps, aniso_level, msaa_level);
+        saveModConfig(val, nintendo, hd_tex, hd_mipmaps, aniso_level, msaa_level, fill_screen);
     }
     s_mod_unlock_all.store(val, std::memory_order_release);
     s_mod_nintendo_layout.store(nintendo, std::memory_order_release);
@@ -167,6 +179,7 @@ static void loadOrCreateModConfig(void) {
     s_mod_hd_mipmaps.store(hd_mipmaps, std::memory_order_release);
     s_mod_aniso_level.store(aniso_level, std::memory_order_release);
     s_mod_msaa_level.store(msaa_level, std::memory_order_release);
+    s_mod_fill_screen.store(fill_screen, std::memory_order_release);
     applyHdTexturesConfig(hd_tex);
     printf("[ModMenu] Loaded %s (unlock_all=%s, button_layout=%s, hd_textures=%s, mipmaps=%s, af=%d, msaa=%d)\n",
            MOD_CONFIG_PATH, val ? "ON" : "OFF", nintendo ? "NINTENDO" : "XBOX",
@@ -179,6 +192,7 @@ static std::atomic<bool> s_ui_hd_textures{true};
 static std::atomic<bool> s_ui_hd_mipmaps{true};
 static std::atomic<int>  s_ui_aniso_level{1};
 static std::atomic<int>  s_ui_msaa_level{0};
+static std::atomic<bool> s_ui_fill_screen{true};
 
 extern "C" bool SwitchModMenu_IsOpen(void) {
     return s_mod_menu_open.load(std::memory_order_acquire);
@@ -219,6 +233,11 @@ extern "C" int SwitchModMenu_GetMsaaLevel(void) {
 
 extern "C" int SwitchModMenu_GetMsaaLevelUi(void) {
     return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_msaa_level : s_mod_msaa_level)
+        .load(std::memory_order_acquire);
+}
+
+extern "C" bool SwitchModMenu_GetFillScreen(void) {
+    return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_fill_screen : s_mod_fill_screen)
         .load(std::memory_order_acquire);
 }
 
@@ -316,6 +335,7 @@ extern "C" void SwitchModMenu_ResetPauseState(void) {
     s_ui_hd_mipmaps.store(s_mod_hd_mipmaps.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_aniso_level.store(s_mod_aniso_level.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_msaa_level.store(s_mod_msaa_level.load(std::memory_order_acquire), std::memory_order_release);
+    s_ui_fill_screen.store(s_mod_fill_screen.load(std::memory_order_acquire), std::memory_order_release);
     padUpdate(&SwitchInput::s_pads[0]);
     s_pause_prev_held = padGetButtons(&SwitchInput::s_pads[0]);
     HidAnalogStickState st = padGetStickPos(&SwitchInput::s_pads[0], 0);
@@ -357,7 +377,7 @@ extern "C" bool SwitchModMenu_TickPause(void) {
     s_pause_prev_stick_ud = stick_ud;
 
     bool need_refresh = false;
-    constexpr int kNumOptions = 6;
+    constexpr int kNumOptions = 7;
     if ((kDown & HidNpadButton_Up) || stick_up_down) {
         int c = s_mod_cursor.load(std::memory_order_acquire);
         s_mod_cursor.store((c + kNumOptions - 1) % kNumOptions, std::memory_order_release);
@@ -401,6 +421,10 @@ extern "C" bool SwitchModMenu_TickPause(void) {
             int next_ms = press_left ? (ms + 2) % 3 : (ms + 1) % 3;
             s_ui_msaa_level.store(next_ms, std::memory_order_release);
             need_refresh = true;
+        } else if (c == 6) {
+            bool next_fill = !s_ui_fill_screen.load(std::memory_order_acquire);
+            s_ui_fill_screen.store(next_fill, std::memory_order_release);
+            need_refresh = true;
         }
     }
     return need_refresh;
@@ -413,16 +437,19 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     bool prev_mip = s_mod_hd_mipmaps.load(std::memory_order_acquire);
     int prev_af = s_mod_aniso_level.load(std::memory_order_acquire);
     int prev_msaa = s_mod_msaa_level.load(std::memory_order_acquire);
+    bool prev_fill = s_mod_fill_screen.load(std::memory_order_acquire);
     bool new_unlock = s_ui_unlock_all.load(std::memory_order_acquire);
     bool new_nintendo = s_ui_nintendo_layout.load(std::memory_order_acquire);
     bool new_hd = s_ui_hd_textures.load(std::memory_order_acquire);
     bool new_mip = s_ui_hd_mipmaps.load(std::memory_order_acquire);
     int new_af = s_ui_aniso_level.load(std::memory_order_acquire);
     int new_msaa = s_ui_msaa_level.load(std::memory_order_acquire);
+    bool new_fill = s_ui_fill_screen.load(std::memory_order_acquire);
     bool unlock_changed = (new_unlock != prev_unlock);
     bool layout_changed = (new_nintendo != prev_nintendo);
     bool hd_changed = (new_hd != prev_hd);
-    bool gfx_changed = (new_mip != prev_mip) || (new_af != prev_af) || (new_msaa != prev_msaa);
+    bool gfx_changed = (new_mip != prev_mip) || (new_af != prev_af) || (new_msaa != prev_msaa) ||
+                       (new_fill != prev_fill);
 
     s_mod_unlock_all.store(new_unlock, std::memory_order_release);
     s_mod_nintendo_layout.store(new_nintendo, std::memory_order_release);
@@ -430,9 +457,10 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     s_mod_hd_mipmaps.store(new_mip, std::memory_order_release);
     s_mod_aniso_level.store(new_af, std::memory_order_release);
     s_mod_msaa_level.store(new_msaa, std::memory_order_release);
+    s_mod_fill_screen.store(new_fill, std::memory_order_release);
 
     if (unlock_changed || layout_changed || hd_changed || gfx_changed) {
-        saveModConfig(new_unlock, new_nintendo, new_hd, new_mip, new_af, new_msaa);
+        saveModConfig(new_unlock, new_nintendo, new_hd, new_mip, new_af, new_msaa, new_fill);
         if (unlock_changed) {
             if (new_unlock) {
                 bool ok = (sc2_scene != 0u) && applyFull300UnlockAll();

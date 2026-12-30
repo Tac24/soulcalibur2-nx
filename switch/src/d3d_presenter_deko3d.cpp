@@ -2072,6 +2072,20 @@ static void getTargetResolutionForMode(uint32_t *out_w, uint32_t *out_h) {
     }
 }
 
+/* The game draws its picture on 448 of the Xbox's 480 lines (the viewport 0,16-640,464), black above and below: the
+   height of one of those bars here, or 0 with Fill Screen off. */
+static uint32_t screenBarHeight(const RecompD3dPresenter *p) {
+    return SwitchModMenu_GetFillScreen() ? p->height * 16u / 480u : 0u;
+}
+
+/* Presents the current image, the display scaling the part between the bars over the whole screen. The image itself
+   stays whole: the game copies from the last one shown (its crossfades), and must find its 480 lines there. */
+static void presentCurrentImage(RecompD3dPresenter *p) {
+    const uint32_t bar = screenBarHeight(p);
+    dkSwapchainSetCrop(p->swapchain, 0, (int32_t)bar, (int32_t)p->width, (int32_t)(p->height - bar));
+    dkQueuePresentImage(p->queue, p->swapchain, p->current_slot);
+}
+
 static void destroyMsaaAndDepth(RecompD3dPresenter *p) {
     if (!p) return;
     if (p->block_depth) {
@@ -2740,7 +2754,7 @@ static void drawFpsOverlay(RecompD3dPresenter *p, DkCmdBuf cmd, double fps, doub
     const float box_w = (float)text_len * char_step + 24.0f;
     const float box_h = 32.0f;
     const float start_x = 24.0f;
-    const float start_y = 24.0f;
+    const float start_y = 24.0f + (float)screenBarHeight(p); // (below the line Fill Screen cuts at)
 
     // Background pill (dark translucent)
     emit_quad(start_x, start_y, start_x + box_w, start_y + box_h, 0.05f, 0.05f, 0.08f, 0.80f);
@@ -3012,6 +3026,7 @@ static void drawModMenuOverlay(RecompD3dPresenter *p, DkCmdBuf cmd) {
         SwitchModMenu_GetHdMipmaps(),
         SwitchModMenu_GetAnisoLevel(),
         SwitchModMenu_GetMsaaLevelUi(),
+        SwitchModMenu_GetFillScreen(),
         SwitchModMenu_GetCursor(),
         SwitchModMenu_WasApplied());
     if (!dd || dd->TotalVtxCount <= 0 || dd->TotalIdxCount <= 0) return;
@@ -4400,7 +4415,7 @@ RecompD3dPresenterError d3d_backend_submit(
         presenter->slot_has_fence[slot] = true;
         DkCmdList cmdList = dkCmdBufFinishList(cmd);
         dkQueueSubmitCommands(presenter->queue, cmdList);
-        dkQueuePresentImage(presenter->queue, presenter->swapchain, presenter->current_slot);
+        presentCurrentImage(presenter);
         presenter->last_presented_slot = presenter->current_slot;
         presenter->current_slot = -1;
         presenter->cur_cmd_slot = (slot + 1) % NUM_CMD_SLOTS;
@@ -4762,7 +4777,7 @@ static void Switch_PresentFrozenModMenuFrame(void) {
     p->slot_has_fence[slot] = true;
     DkCmdList cmdList = dkCmdBufFinishList(cmd);
     dkQueueSubmitCommands(p->queue, cmdList);
-    dkQueuePresentImage(p->queue, p->swapchain, p->current_slot);
+    presentCurrentImage(p);
     p->last_presented_slot = p->current_slot;
     p->current_slot = -1;
     p->query_count[slot] = 0;
