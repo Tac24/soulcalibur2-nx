@@ -175,7 +175,7 @@ The compiled executable will be generated at `build/switch/soulcalibur2.nro`.
 
 - **Original Nintendo Switch Port:** [markaurel13/soulcalibur2-nx](https://github.com/markaurel13/soulcalibur2-nx)
 - **Upstream Recompilation Project:** [tmcleroy/soulcalibur2-recomp](https://github.com/tmcleroy/soulcalibur2-recomp), which many of the fixes here come from
-- **This Version:** [Tac24](https://github.com/Tac24), with the help of Claude Code
+- **This Version:** [Tac24](https://github.com/Tac24)
 - **Switch Graphics & SDK:** [fincs/deko3d](https://github.com/fincs/deko3d) & [devkitPro / libnx](https://github.com/switchbrew/libnx)
 
 ---
