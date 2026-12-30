@@ -42,8 +42,10 @@ export DEVKITPRO=/opt/devkitpro PATH=/opt/devkitpro/tools/bin:$PATH
 python3 -c "import sys; sys.path.insert(0, 'tools'); import build_game; build_game.merge()"
 cmake -S switch -B build/switch -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake -DCMAKE_BUILD_TYPE=Release \
     -G Ninja > private/configure.log 2>&1 || { tail -20 private/configure.log; stop "the build could not be set up."; }
-ninja -C build/switch -j "$jobs" soulcalibur2_nro 2>&1 | tee private/build.log | grep --line-buffered -oE '^\[[0-9]+/[0-9]+\]' |
-    awk '{ printf "\r%s ", $0; fflush() } END { print "" }' || true
+ninja -C build/switch -j "$jobs" soulcalibur2_nro 2>&1 | tee private/build.log | while IFS= read -r line; do
+    case $line in "["[0-9]*/*) printf '\r   %s   ' "${line%%]*}]" ;; esac
+done || true
+echo
 [ -f build/switch/soulcalibur2.nro ] || {
     grep -E 'error|Killed' private/build.log | head -10
     stop "the build failed. If it says \"Killed\", give Docker more memory (its Settings, Resources) and try again."

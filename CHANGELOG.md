@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.7.10 (Switch, Tac24's fork)
+## 0.8.0 (Switch, Tac24's fork)
 
+- **The easy builder** (tools/easy-build): `soulcalibur2.nro` made from your own `Default.xbe` with one file to start, on
+  Windows, Mac or Linux.
 - **"X: Change Costume"** again: 0.7.9's prompt still showed Y, which the game has a second number for.
 
 ## 0.7.9 (Switch, Tac24's fork)
