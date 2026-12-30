@@ -412,6 +412,7 @@ struct CachedTexture {
     uint64_t hd_pending_gen;
     bool hd_pending;
     int hd_hash_next;
+    bool linear_image;      // the image is a linear texture's own, to put its next contents in
     DkImage image;
     DkImageView view;
 };
@@ -563,6 +564,7 @@ static void clearTexHashTable(RecompD3dPresenter *p) {
         p->tex_cache[i].hd_key = 0;
         p->tex_cache[i].hd_pending = false;
         p->tex_cache[i].hd_hash_next = -1;
+        p->tex_cache[i].linear_image = false;
     }
 }
 
@@ -598,6 +600,7 @@ static void removeTexSlotFromHash(RecompD3dPresenter *p, int slot) {
     p->tex_cache[slot].hd_hash_next = -1;
     p->tex_cache[slot].hd_key = 0;
     p->tex_cache[slot].hd_pending = false;
+    p->tex_cache[slot].linear_image = false;
     p->tex_cache[slot].used = false;
 }
 
@@ -713,6 +716,27 @@ static inline uint64_t quickFingerprint(const void *bytes, uint32_t size) {
     for (uint32_t off = 0; off < size; off += step) {
         h = (h ^ p[off]) * 1099511628211ULL;
     }
+    return h;
+}
+
+/* All of a linear texture, for the ones the game draws itself: a movie's picture, two in turn. (quickFingerprint's 17
+   bytes are then all in the picture's first column, and a frame with the same left edge was taken for the last one.) */
+static uint64_t fullFingerprint(const void *bytes, uint32_t size) {
+    const uint8_t *p = static_cast<const uint8_t *>(bytes);
+    constexpr uint64_t k = 0x9E3779B185EBCA87ULL;
+    uint64_t lane[4] = { size, k, ~k, k ^ size };
+    uint32_t off = 0;
+    for (; off + 32u <= size; off += 32u) {
+        uint64_t w[4];
+        memcpy(w, p + off, sizeof w);
+        for (int i = 0; i < 4; ++i) {
+            lane[i] = (lane[i] ^ w[i]) * k;
+            lane[i] ^= lane[i] >> 29;
+        }
+    }
+    uint64_t h = 0;
+    for (; off < size; ++off) h = (h ^ p[off]) * k;
+    for (uint64_t l : lane) h = ((h ^ l) * k) ^ (h >> 31);
     return h;
 }
 
@@ -1359,7 +1383,8 @@ static uint32_t lookupOrUploadSingleTexture(
     const bool compressed = (any_bc && !small_bc_cpu);
 
     uint64_t t_tex_start = perfNow();
-    uint64_t fp = quickFingerprint(tex_bytes, tex_byte_count);
+    const bool linear = desc.linear && (fmt == 0x12u || fmt == 0x1eu);
+    uint64_t fp = linear ? fullFingerprint(tex_bytes, tex_byte_count) : quickFingerprint(tex_bytes, tex_byte_count);
     uint32_t h = hashGuestDataAddr(desc.data);
     const bool hd_active = recomp_d3d_textures_active();
     for (int idx = p->tex_hash_head[h]; idx != -1; idx = p->tex_cache[idx].hash_next) {
@@ -1396,9 +1421,21 @@ static uint32_t lookupOrUploadSingleTexture(
             }
         }
     }
+    /* A linear texture whose image is there with something else in it: a movie's next frame goes in the same image. */
+    CachedTexture *redrawn = nullptr;
+    if (linear) {
+        for (int idx = p->tex_hash_head[h]; idx != -1; idx = p->tex_cache[idx].hash_next) {
+            CachedTexture &ct = p->tex_cache[idx];
+            if (ct.used && ct.linear_image && ct.data == desc.data && ct.format_byte == fmt &&
+                ct.width == desc.width && ct.height == desc.height) {
+                redrawn = &ct;
+                break;
+            }
+        }
+    }
     uint64_t pending_hd_key = 0u;
     uint64_t pending_hd_gen = 0u;
-    if (hd_active) {
+    if (hd_active && redrawn == nullptr) {
         uint64_t t_k0 = perfNow();
         uint64_t hd_key = recomp_d3d_texture_key(&desc, tex_bytes, tex_byte_count, pal_bytes);
         uint64_t t_k1 = perfNow();
@@ -1663,6 +1700,18 @@ static uint32_t lookupOrUploadSingleTexture(
     uint64_t t_tex_decode_end = perfNow();
     p->dyn_offset += (upload_size + 255u) & ~255u;
 
+    if (redrawn != nullptr) {
+        redrawn->fingerprint = fp;
+        redrawn->hd_pending = false;
+        const DkCopyBuf src = { dyn_gpu + stage_offset, desc.width * 4u, desc.height };
+        const DkImageRect rect = { 0, 0, 0, desc.width, desc.height, 1 };
+        dkCmdBufBarrier(cmd, DkBarrier_Full, 0); // (what drew with it before is done)
+        dkCmdBufCopyBufferToImage(cmd, &src, &redrawn->view, &rect, 0);
+        dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image);
+        p->tex_uploads_in_frame++;
+        return redrawn->desc_slot;
+    }
+
     uint32_t max_mips = 1u;
     {
         uint32_t mw = desc.width, mh = desc.height;
@@ -1718,6 +1767,7 @@ static uint32_t lookupOrUploadSingleTexture(
     ct.hd_pending_gen = pending_hd_gen;
     ct.hd_pending = (pending_hd_key != 0u);
     ct.hd_hash_next = -1;
+    ct.linear_image = linear;
 
     dkImageInitialize(&ct.image, &layout, p->block_tex, img_offset);
     dkImageViewDefaults(&ct.view, &ct.image);
@@ -3176,6 +3226,7 @@ static void drawModMenuOverlay(RecompD3dPresenter *p, DkCmdBuf cmd) {
         SwitchModMenu_GetMsaaLevelUi(),
         SwitchModMenu_GetFillScreen(),
         SwitchModMenu_GetPictureShape(),
+        SwitchModMenu_GetOpeningMovie(),
         SwitchModMenu_GetCursor(),
         SwitchModMenu_WasApplied());
     if (!dd || dd->TotalVtxCount <= 0 || dd->TotalIdxCount <= 0) return;

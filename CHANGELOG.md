@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1 (Switch, Tac24's fork)
+
+- **Movies play smoothly** (Switch): a new frame was taken for the last one, and not shown, when the left edge of the
+  picture hadn't changed.
+- **The opening movie is back** (Switch): it had been left out. A, B or + skips it and the logos, and **Opening Movie** in
+  the Mod Menu turns it off.
+
 ## 0.7.0 (Switch, Tac24's fork)
 
 - **Link's bow, arrow, bomb and boomerang** showed when he wasn't using them: under his feet in a jump, and for a moment

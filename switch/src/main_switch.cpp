@@ -12,6 +12,7 @@
 #include <dirent.h>
 #include <atomic>
 #include "switch_core_manager.h"
+#include "switch_mod_menu.h"
 #include "switch_watchdog.h"
 
 namespace SwitchFS {
@@ -383,7 +384,7 @@ int main(int argc, char *argv[]) {
         arg_strings.push_back(guests_arg);
     }
     arg_strings.push_back("--widescreen");
-    arg_strings.push_back("--skip-intro");
+    if (!SwitchModMenu_ReadOpeningMovie()) arg_strings.push_back("--skip-intro");
 
     std::vector<char*> runner_argv;
     for (auto& s : arg_strings) {

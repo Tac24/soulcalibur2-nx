@@ -32,6 +32,7 @@ static std::atomic<int>  s_mod_aniso_level{1}; // 0=OFF(1x), 1=4x, 2=8x, 3=16x
 static std::atomic<int>  s_mod_msaa_level{0};  // 0=OFF, 1=2x, 2=4x
 static std::atomic<bool> s_mod_fill_screen{true}; // the Xbox's black bars above and below left off
 static std::atomic<int>  s_mod_picture_shape{0};   // d3d8_adapter.h, SC2_PICTURE_*
+static std::atomic<bool> s_mod_opening_movie{true}; // played when the game starts (from the next start on)
 static std::atomic<int>  s_mod_cursor{0};
 static std::atomic<bool> s_mod_unlock_applied{false};
 static bool s_mod_config_loaded = false;
@@ -58,7 +59,8 @@ static void applyHdTexturesConfig(bool enabled) {
 
 static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_textures,
                           bool hd_mipmaps = true, int aniso_level = 1, int msaa_level = 0,
-                          bool fill_screen = true, int picture_shape = 0) {
+                          bool fill_screen = true, int picture_shape = 0,
+                          bool opening_movie = true) {
     mkdir("sdmc:/switch/soulcalibur2", 0777);
     mkdir("sdmc:/switch/soulcalibur2/save", 0777);
     FILE *f = fopen(MOD_CONFIG_PATH, "w");
@@ -71,6 +73,7 @@ static void saveModConfig(bool unlock_all, bool nintendo_layout, bool hd_texture
         fprintf(f, "msaa_level=%d\n", msaa_level);
         fprintf(f, "fill_screen=%s\n", fill_screen ? "ON" : "OFF");
         fprintf(f, "picture_shape=%d\n", picture_shape);
+        fprintf(f, "opening_movie=%s\n", opening_movie ? "ON" : "OFF");
         fclose(f);
     }
 }
@@ -112,6 +115,8 @@ static void loadOrCreateModConfig(void) {
     bool saw_fill = false;
     int picture_shape = 0;
     bool saw_shape = false;
+    bool opening_movie = true;
+    bool saw_opening = false;
     while (fgets(line, sizeof(line), f)) {
         if (strncmp(line, "unlock_all=", 11) == 0) {
             saw_unlock = true;
@@ -161,6 +166,12 @@ static void loadOrCreateModConfig(void) {
                 picture_shape = v;
                 saw_shape = true;
             }
+        } else if (strncmp(line, "opening_movie=", 14) == 0) {
+            saw_opening = true;
+            const char *p = line + 14;
+            if (strncmp(p, "OFF", 3) == 0 || strncmp(p, "off", 3) == 0 || p[0] == '0') {
+                opening_movie = false;
+            }
         } else if (strncmp(line, "fill_screen=", 12) == 0) {
             saw_fill = true;
             const char *p = line + 12;
@@ -180,9 +191,9 @@ static void loadOrCreateModConfig(void) {
     if (!hd_avail) {
         hd_tex = false;
     }
-    if (!saw_unlock || !saw_layout || !saw_hd_tex || !saw_mipmaps || !saw_aniso || !saw_msaa || !saw_fill || !saw_shape ||
+    if (!saw_unlock || !saw_layout || !saw_hd_tex || !saw_mipmaps || !saw_aniso || !saw_msaa || !saw_fill || !saw_shape || !saw_opening ||
         (hd_tex != hd_tex_in_file)) {
-        saveModConfig(val, nintendo, hd_tex, hd_mipmaps, aniso_level, msaa_level, fill_screen, picture_shape);
+        saveModConfig(val, nintendo, hd_tex, hd_mipmaps, aniso_level, msaa_level, fill_screen, picture_shape, opening_movie);
     }
     s_mod_unlock_all.store(val, std::memory_order_release);
     s_mod_nintendo_layout.store(nintendo, std::memory_order_release);
@@ -192,6 +203,7 @@ static void loadOrCreateModConfig(void) {
     s_mod_msaa_level.store(msaa_level, std::memory_order_release);
     s_mod_fill_screen.store(fill_screen, std::memory_order_release);
     s_mod_picture_shape.store(picture_shape, std::memory_order_release);
+    s_mod_opening_movie.store(opening_movie, std::memory_order_release);
     sc2_picture_shape = picture_shape;
     applyHdTexturesConfig(hd_tex);
     printf("[ModMenu] Loaded %s (unlock_all=%s, button_layout=%s, hd_textures=%s, mipmaps=%s, af=%d, msaa=%d)\n",
@@ -207,6 +219,7 @@ static std::atomic<int>  s_ui_aniso_level{1};
 static std::atomic<int>  s_ui_msaa_level{0};
 static std::atomic<bool> s_ui_fill_screen{true};
 static std::atomic<int>  s_ui_picture_shape{0};
+static std::atomic<bool> s_ui_opening_movie{true};
 
 extern "C" bool SwitchModMenu_IsOpen(void) {
     return s_mod_menu_open.load(std::memory_order_acquire);
@@ -258,6 +271,25 @@ extern "C" bool SwitchModMenu_GetFillScreen(void) {
 extern "C" int SwitchModMenu_GetPictureShape(void) {
     return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_picture_shape : s_mod_picture_shape)
         .load(std::memory_order_acquire);
+}
+
+extern "C" bool SwitchModMenu_GetOpeningMovie(void) {
+    return (s_mod_menu_open.load(std::memory_order_acquire) ? s_ui_opening_movie : s_mod_opening_movie)
+        .load(std::memory_order_acquire);
+}
+
+/* Read before the game starts, when the rest of the settings are not loaded yet. */
+extern "C" bool SwitchModMenu_ReadOpeningMovie(void) {
+    bool on = true;
+    if (FILE *f = fopen(MOD_CONFIG_PATH, "r")) {
+        char line[128];
+        while (fgets(line, sizeof(line), f)) {
+            if (strncmp(line, "opening_movie=OFF", 17) == 0 || strncmp(line, "opening_movie=off", 17) == 0 ||
+                strncmp(line, "opening_movie=0", 15) == 0) on = false;
+        }
+        fclose(f);
+    }
+    return on;
 }
 
 extern "C" int SwitchModMenu_GetCursor(void) {
@@ -356,6 +388,7 @@ extern "C" void SwitchModMenu_ResetPauseState(void) {
     s_ui_msaa_level.store(s_mod_msaa_level.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_fill_screen.store(s_mod_fill_screen.load(std::memory_order_acquire), std::memory_order_release);
     s_ui_picture_shape.store(s_mod_picture_shape.load(std::memory_order_acquire), std::memory_order_release);
+    s_ui_opening_movie.store(s_mod_opening_movie.load(std::memory_order_acquire), std::memory_order_release);
     padUpdate(&SwitchInput::s_pads[0]);
     s_pause_prev_held = padGetButtons(&SwitchInput::s_pads[0]);
     HidAnalogStickState st = padGetStickPos(&SwitchInput::s_pads[0], 0);
@@ -397,7 +430,7 @@ extern "C" bool SwitchModMenu_TickPause(void) {
     s_pause_prev_stick_ud = stick_ud;
 
     bool need_refresh = false;
-    constexpr int kNumOptions = 8;
+    constexpr int kNumOptions = 9;
     if ((kDown & HidNpadButton_Up) || stick_up_down) {
         int c = s_mod_cursor.load(std::memory_order_acquire);
         s_mod_cursor.store((c + kNumOptions - 1) % kNumOptions, std::memory_order_release);
@@ -449,6 +482,9 @@ extern "C" bool SwitchModMenu_TickPause(void) {
             int shape = s_ui_picture_shape.load(std::memory_order_acquire);
             s_ui_picture_shape.store((shape + (press_left ? 2 : 1)) % 3, std::memory_order_release);
             need_refresh = true;
+        } else if (c == 8) {
+            s_ui_opening_movie.store(!s_ui_opening_movie.load(std::memory_order_acquire), std::memory_order_release);
+            need_refresh = true;
         }
     }
     return need_refresh;
@@ -463,6 +499,7 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     int prev_msaa = s_mod_msaa_level.load(std::memory_order_acquire);
     bool prev_fill = s_mod_fill_screen.load(std::memory_order_acquire);
     int prev_shape = s_mod_picture_shape.load(std::memory_order_acquire);
+    bool prev_opening = s_mod_opening_movie.load(std::memory_order_acquire);
     bool new_unlock = s_ui_unlock_all.load(std::memory_order_acquire);
     bool new_nintendo = s_ui_nintendo_layout.load(std::memory_order_acquire);
     bool new_hd = s_ui_hd_textures.load(std::memory_order_acquire);
@@ -471,11 +508,12 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     int new_msaa = s_ui_msaa_level.load(std::memory_order_acquire);
     bool new_fill = s_ui_fill_screen.load(std::memory_order_acquire);
     int new_shape = s_ui_picture_shape.load(std::memory_order_acquire);
+    bool new_opening = s_ui_opening_movie.load(std::memory_order_acquire);
     bool unlock_changed = (new_unlock != prev_unlock);
     bool layout_changed = (new_nintendo != prev_nintendo);
     bool hd_changed = (new_hd != prev_hd);
     bool gfx_changed = (new_mip != prev_mip) || (new_af != prev_af) || (new_msaa != prev_msaa) ||
-                       (new_fill != prev_fill) || (new_shape != prev_shape);
+                       (new_fill != prev_fill) || (new_shape != prev_shape) || (new_opening != prev_opening);
 
     s_mod_unlock_all.store(new_unlock, std::memory_order_release);
     s_mod_nintendo_layout.store(new_nintendo, std::memory_order_release);
@@ -485,10 +523,11 @@ extern "C" void SwitchModMenu_WaitReleaseOnExit(void) {
     s_mod_msaa_level.store(new_msaa, std::memory_order_release);
     s_mod_fill_screen.store(new_fill, std::memory_order_release);
     s_mod_picture_shape.store(new_shape, std::memory_order_release);
+    s_mod_opening_movie.store(new_opening, std::memory_order_release);
     sc2_picture_shape = new_shape;
 
     if (unlock_changed || layout_changed || hd_changed || gfx_changed) {
-        saveModConfig(new_unlock, new_nintendo, new_hd, new_mip, new_af, new_msaa, new_fill, new_shape);
+        saveModConfig(new_unlock, new_nintendo, new_hd, new_mip, new_af, new_msaa, new_fill, new_shape, new_opening);
         if (unlock_changed) {
             if (new_unlock) {
                 bool ok = (sc2_scene != 0u) && applyFull300UnlockAll();

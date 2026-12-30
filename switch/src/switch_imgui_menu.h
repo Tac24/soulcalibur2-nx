@@ -19,5 +19,6 @@ ImDrawData *SwitchImGui_BuildModMenu(
     int msaa_level,
     bool fill_screen,
     int picture_shape,
+    bool opening_movie,
     int cursor,
     bool applied);

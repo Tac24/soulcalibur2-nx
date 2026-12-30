@@ -15,6 +15,8 @@ int SwitchModMenu_GetMsaaLevel(void);
 int SwitchModMenu_GetMsaaLevelUi(void);
 bool SwitchModMenu_GetFillScreen(void);
 int SwitchModMenu_GetPictureShape(void);
+bool SwitchModMenu_GetOpeningMovie(void);
+bool SwitchModMenu_ReadOpeningMovie(void);
 int SwitchModMenu_GetCursor(void);
 bool SwitchModMenu_WasApplied(void);
 void SwitchModMenu_ResetPauseState(void);

@@ -78,6 +78,7 @@ ImDrawData *SwitchImGui_BuildModMenu(
     int msaa_level,
     bool fill_screen,
     int picture_shape,
+    bool opening_movie,
     int cursor,
     bool applied)
 {
@@ -102,7 +103,7 @@ ImDrawData *SwitchImGui_BuildModMenu(
     if (g_menu_font) ImGui::PushFont(g_menu_font);
 
     const float win_w = 800.0f;
-    const float win_h = 600.0f;
+    const float win_h = 650.0f;
     ImGui::SetNextWindowPos(ImVec2((1280.0f - win_w) * 0.5f, (720.0f - win_h) * 0.5f), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(win_w, win_h), ImGuiCond_Always);
 
@@ -198,6 +199,12 @@ ImDrawData *SwitchImGui_BuildModMenu(
             picture_shape == 2 ? "< 4:3 >" : (picture_shape == 1 ? "< STRETCHED >" : "< 16:9 FIGHTS >"),
             theme.accent,
             "16:9 FIGHTS: fights fill the screen, menus keep their 4:3 shape. STRETCHED: menus fill the width, too wide. 4:3: all as on an old TV."
+        },
+        {
+            "Opening Movie",
+            opening_movie ? "< ON >" : "< OFF >",
+            opening_movie ? ImVec4(0.35f, 0.92f, 0.48f, 1.0f) : ImVec4(0.92f, 0.42f, 0.42f, 1.0f),
+            "Plays the logos and the opening movie when the game starts. A, B or + skips them. OFF goes straight to the title."
         },
     };
     constexpr int kNumRows = (int)(sizeof(rows) / sizeof(rows[0]));
