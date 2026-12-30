@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.9 (Switch, Tac24's fork)
+
+- **"X: Change Costume"**: the character select's prompt names X in the GameCube layout, as X does it.
+- **Costumes** past the first are no longer loaded ahead, which made changing them slower.
+
 ## 0.7.8 (Switch, Tac24's fork)
 
 - **Character select**: 0.7.5 held HD textures to a few a frame, which made changing a fighter or costume slower. That is

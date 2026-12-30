@@ -11,7 +11,6 @@
 #include <thread>
 #include <unordered_set>
 #include <vector>
-#include "switch_core_manager.h"
 
 namespace SwitchFS {
 
@@ -139,11 +138,8 @@ public:
 
     bool tryRead(uint64_t off, void *dst, uint32_t len) const {
         if (!dst || len == 0) return false;
-        return (ready_.load(std::memory_order_acquire) && readFrom(cells_, off, dst, len)) ||
-               (more_ready_.load(std::memory_order_acquire) && readFrom(more_, off, dst, len));
+        return ready_.load(std::memory_order_acquire) && readFrom(cells_, off, dst, len);
     }
-
-    void noteHit() { last_hit_.store(armGetSystemTick(), std::memory_order_release); }
 
     /* The /4 entry (a character's slot) at an offset of the file, or -1 */
     int entryAt(uint64_t off) const {
@@ -222,22 +218,11 @@ private:
         for (const auto &e : e4) table_.emplace_back(data4 + e.first, e.second);
         table_ready_.store(true, std::memory_order_release);
 
-        // Every character's first costume as the select screen shows it (slot 8, or 0 without one), then, with the whole
-        // console's memory (title override), the others (the slots after it), which the screen loads as they are chosen.
+        // Every character's first costume as the select screen shows it: slot 8, or 0 without one. (The others loaded
+        // ahead too made changing one slower, not faster: 0.7.5 to 0.7.8.)
         load(f, data4, c4, e4, 0u, 1u, cells_);
-        if (stop_ || cells_.empty()) { std::fclose(f); return; }
-        ready_.store(true, std::memory_order_release);
-        u64 memory = 0;
-        svcGetInfo(&memory, InfoType_TotalMemorySize, CUR_PROCESS_HANDLE, 0);
-        if (memory >= 2048ull * 1024ull * 1024ull) {
-            SwitchCore_MoveCurrentThreadToSystemCore(0x3B); // (off the game's core, after all else on that one)
-            load(f, data4, c4, e4, 1u, 4u, more_);
-            if (!stop_) more_ready_.store(true, std::memory_order_release);
-        } else {
-            printf("[OlkSelectCache] %llu MB for this program: other costumes not preloaded (title override gives more)\n",
-                   (unsigned long long)(memory / (1024u * 1024u)));
-        }
         std::fclose(f);
+        if (!stop_ && !cells_.empty()) ready_.store(true, std::memory_order_release);
     }
 
     /* Costumes `first` up to `last` (not included) of every character into `out`, sorted by offset. */
@@ -264,7 +249,6 @@ private:
                 static constexpr size_t kChunk = 131072u; // 128 KB chunks to avoid starving game I/O
                 size_t got_tot = 0;
                 while (!stop_ && got_tot < aligned_sz) {
-                    if (first != 0u) waitForGame();
                     const size_t want = std::min(kChunk, (size_t)aligned_sz - got_tot);
                     const size_t got = std::fread(cell.data.data() + got_tot, 1, want, f);
                     if (got == 0) break;
@@ -285,25 +269,12 @@ private:
                (double)total_bytes / (1024.0 * 1024.0), (double)(armGetSystemTick() - t0) / 19200000.0);
     }
 
-    /* The game first: until it has read nothing, from the card or from here, for a second. */
-    void waitForGame() const {
-        while (!stop_) {
-            const uint64_t last = std::max(s_last_disc_io_tick.load(std::memory_order_acquire), last_hit_.load(std::memory_order_acquire));
-            const uint64_t now = armGetSystemTick();
-            if (now >= last && now - last >= 19200000ULL) return;
-            svcSleepThread(50000000ULL);
-        }
-    }
-
     std::mutex start_mtx_;
     std::atomic<bool> started_{false};
     std::atomic<bool> stop_{false};
     std::atomic<bool> ready_{false};
     std::thread worker_;
     std::vector<Cell> cells_;
-    std::vector<Cell> more_;
-    std::atomic<bool> more_ready_{false};
-    std::atomic<uint64_t> last_hit_{0};
     std::vector<std::pair<uint64_t, uint32_t>> table_; // /4's entries: where in the file, and their size
     std::atomic<bool> table_ready_{false};
 };
@@ -382,7 +353,6 @@ int __wrap_ReadFile(
             off_t cur = lseek(fd, 0, SEEK_CUR);
             if (cur >= 0 && g_select_cache.tryRead((uint64_t)cur, lpBuffer, nNumberOfBytesToRead)) {
                 lseek(fd, (off_t)(cur + (off_t)nNumberOfBytesToRead), SEEK_SET);
-                g_select_cache.noteHit();
                 if (lpNumberOfBytesRead) *lpNumberOfBytesRead = nNumberOfBytesToRead;
                 return 1;
             }

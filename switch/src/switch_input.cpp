@@ -595,6 +595,17 @@ static int currentButtonLayout(void) {
     return s_in_use;
 }
 
+static bool onCharacterSelect(void) {
+    return *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u;
+}
+
+/* The GameCube layout has X and Y the other way round on the character select: the prompts' pictures (2 X, 3 Y) too. */
+extern "C" uint32_t (*sc2_button_picture)(uint32_t picture);
+static uint32_t selectPicture(uint32_t picture) {
+    if ((picture != 2u && picture != 3u) || !onCharacterSelect() || currentButtonLayout() != LAYOUT_GAMECUBE) return picture;
+    return 5u - picture;
+}
+
 extern "C" {
 
 bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
@@ -716,10 +727,10 @@ bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad) {
     // the Switch's button for each of the Xbox's A, B, X, Y
     static const u64 kPlaces[4] = { HidNpadButton_B, HidNpadButton_A, HidNpadButton_Y, HidNpadButton_X };
     static const u64 kLetters[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_X, HidNpadButton_Y };
-    // (the character select, scene 10: its costume button, the Xbox's Y, on X, whatever its prompt says)
+    // (the character select: its costume button, the Xbox's Y, on X, and its prompt too, selectPicture)
     static const u64 kSelect[4] = { HidNpadButton_A, HidNpadButton_B, HidNpadButton_Y, HidNpadButton_X };
-    const bool select = *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u;
-    const u64 *face = currentButtonLayout() == LAYOUT_XBOX ? kPlaces : select ? kSelect : kLetters;
+    sc2_button_picture = selectPicture;
+    const u64 *face = currentButtonLayout() == LAYOUT_XBOX ? kPlaces : onCharacterSelect() ? kSelect : kLetters;
     for (int i = 0; i < 4; ++i) {
         if (kHeld & face[i]) gamepad->analog_buttons[i] = 255;
     }
