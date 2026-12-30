@@ -4,7 +4,7 @@
 let pyodide = null;
 
 self.onmessage = async (ev) => {
-  const { xbRoot, gcRoot, gcDol, ps2Root, ps2Elf, pyFiles } = ev.data;
+  const { xbRoot, gcRoot, gcDol, gcTheme, ps2Root, ps2Elf, pyFiles } = ev.data;
   try {
     const postProgress = (pct, label) => self.postMessage({ type: "progress", pct, label });
     const postLog = (msg, level = "info") => self.postMessage({ type: "log", msg, level });
@@ -28,6 +28,9 @@ self.onmessage = async (ev) => {
     // the three huge root.olk files are read on-demand via FileReaderSync!
     if (gcDol) {
       pyodide.FS.writeFile("/work/gc/boot.dol", new Uint8Array(await gcDol.arrayBuffer()));
+    }
+    if (gcTheme) {
+      pyodide.FS.writeFile("/work/gc/link_theme.adx", new Uint8Array(await gcTheme.arrayBuffer()));
     }
     if (ps2Elf) {
       pyodide.FS.writeFile("/work/ps2/SLUS_206.43", new Uint8Array(await ps2Elf.arrayBuffer()));

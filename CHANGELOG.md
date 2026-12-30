@@ -8,6 +8,11 @@
   Build the guests' file (`guests.olk`) again after updating; with an older one Spawn's still play.
 - **The quick fades to and from black** (Switch): the game does them with the Xbox's gamma ramp, which the Switch's
   picture left out, so screens cut from one to the next. They fade now, while the game loads too.
+- **Link and Heihachi in the Records**: they have play counts, win ratios and rows in the modes' rankings of their own,
+  where their plays counted as Spawn's and their results were not taken. A save made before loads as it was.
+- **Link's theme**: The Legend of Zelda's music plays where the GameCube plays it: Arcade's destined battle against him,
+  his profile, the Exhibition Theater, and fights with him in several modes when the stage's own music is the first.
+  It comes from your GameCube disc: build `guests.olk` again.
 - **Fighters' shadows stay dark**: they went faint or flickered when a frame ran past the Xbox's budget.
 - **The opening movie and the others take less of the processor**: the busy parts of their decoder are done natively.
 - **The menus' fades out no longer take twice as long** as on the Xbox.

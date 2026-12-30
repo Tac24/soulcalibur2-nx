@@ -154,6 +154,38 @@ def _flags(vxt, k):
     return struct.unpack_from("<I", vxt, 0x14 + stride * k + 4)[0]
 
 
+# /2: the GameCube's music for Link, its bgm.afs track 66 (The Legend of Zelda's theme, an ADX stream), which the
+# Xbox's bgm.afs lacks (runtime/sc2_guest_music.c). The disc's /2 has 516 entries; this one is where the PC version's
+# guests' file has it, after ten of pictures that this file leaves empty.
+XBOX_UI, LINK_THEME, LINK_THEME_TRACK = 516, 526, 66
+
+
+def _link_theme(gc_path):
+    """The track, from link_theme.adx (the web installer's, cut out already) or bgm.afs beside the GameCube's root.olk;
+    None without either."""
+    folder = os.path.dirname(gc_path)
+    try:
+        with open(os.path.join(folder, "link_theme.adx"), "rb") as f:
+            track = f.read()
+    except FileNotFoundError:
+        try:
+            with open(os.path.join(folder, "bgm.afs"), "rb") as f:
+                magic, count = struct.unpack("<4sI", f.read(8))
+                if magic[:3] != b"AFS" or count <= LINK_THEME_TRACK:
+                    raise ValueError("the GameCube disc's bgm.afs is not the one expected")
+                f.seek(8 + 8 * LINK_THEME_TRACK)
+                offset, size = struct.unpack("<II", f.read(8))
+                f.seek(offset)
+                track = f.read(size)
+                if len(track) != size:
+                    raise ValueError("the GameCube disc's bgm.afs is cut short")
+        except FileNotFoundError:
+            return None
+    if len(track) < 0x20 or track[:2] != b"\x80\x00":
+        raise ValueError("the GameCube disc's bgm.afs track %d is not an ADX stream" % LINK_THEME_TRACK)
+    return track
+
+
 def build_roster(xbox_path, gc_path, ps2_path, output):
     xroot = Olnk.open(xbox_path)
     top, top_times = xroot.entries()
@@ -227,6 +259,11 @@ def build_roster(xbox_path, gc_path, ps2_path, output):
     e2[9] = textures.append_p8(large9, large9_new)
     large10[0] = textures.append_p8(large10[0], large10_new)
     e2[10] = build_pack(large10, alignment=pack_alignment(x2.bytes(10)))
+
+    theme = _link_theme(gc_path) if gc_path else None
+    if theme and len(e2) == XBOX_UI:
+        t2 = t2 + [t2[344]] * (LINK_THEME + 1 - len(e2))
+        e2 = e2 + [None] * (LINK_THEME - len(e2)) + [theme]
 
     top[4] = build(e4, x4.alignment, x4.time, t4)
     top[2] = build(e2, x2.alignment, x2.time, t2)

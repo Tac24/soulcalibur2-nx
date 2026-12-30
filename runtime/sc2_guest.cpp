@@ -47,6 +47,9 @@ bool g_grid_balanced = false; /* the grid laid out in rows of five (BalanceGrid)
 int g_hires_pictures = 20;    /* the Art Gallery's Hi-Res pictures (sc2_guest_hires_pictures) */
 bool g_guest_loaded[2];       /* Link, Heihachi in the guests' file (sc2_guest_loaded) */
 bool g_profile_item[2];       /* ... with their profile items, 48 and 49 (sc2_guest_profile_item) */
+/* the GameCube's music for Link (tools/guests/roster.py, LINK_THEME): its bytes, or none */
+constexpr uint32_t kLinkTheme = 526u;
+std::vector<uint8_t> g_link_theme;
 bool g_boss_form[2];          /* ... with the final boss's form for each (sc2_guest_boss_form) */
 
 void Write(uint32_t address, const char *bytes, size_t length)
@@ -259,6 +262,13 @@ bool ApplyGuestRoster(const char *path)
             uint32_t length;
             picture[g] = Entry(f, ui, 345u + uint32_t(g), at, length) && length != 0u;
         }
+        uint64_t at;
+        uint32_t length;
+        g_link_theme.clear();
+        if (Entry(f, ui, kLinkTheme, at, length) && length != 0u && std::fseek(f, long(at), SEEK_SET) == 0) {
+            g_link_theme.resize(length);
+            if (std::fread(g_link_theme.data(), 1, length, f) != length) g_link_theme.clear();
+        }
     }
     /* (the final boss's form for each guest, /4 entries 7 and 23 + the form: Link's 9, Heihachi's 11, as on their
        own discs; tools/guests/forms.py. A guests' file built before these has none.) */
@@ -356,6 +366,10 @@ bool ApplyGuestRoster(const char *path)
     }
     g_guest_loaded[0] = !profiles[0].empty();
     g_guest_loaded[1] = !profiles[1].empty();
+    if (g_guest_loaded[0] || g_guest_loaded[1]) {
+        sc2_records_setup();
+        sc2_rankings_setup();
+    }
     g_boss_form[0] = g_guest_loaded[0] && form[0];
     g_boss_form[1] = g_guest_loaded[1] && form[1];
     return true;
@@ -429,6 +443,12 @@ static uint16_t player_half(uint32_t player, uint32_t at)
     uint16_t value;
     std::memcpy(&value, recomp_memory(player + at, 2), 2);
     return value;
+}
+
+extern "C" const uint8_t *sc2_guest_link_theme(uint32_t *size)
+{
+    *size = uint32_t(sc2::g_link_theme.size());
+    return sc2::g_link_theme.empty() ? nullptr : sc2::g_link_theme.data();
 }
 
 extern "C" void sc2_guest_item_weapons(uint32_t player, uint32_t matrices)

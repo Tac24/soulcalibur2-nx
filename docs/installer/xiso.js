@@ -215,6 +215,8 @@ export const DiscParsers = (() => {
       const entryLength = fstDv.getUint32(off + 8, false);
       const name = decodeAscii(fstU8.subarray(strTableOff + nameOff));
       if (name) {
+        const known = files[name.toLowerCase()];
+        if (name.toLowerCase() === "bgm.afs" && known && known.size >= entryLength) continue; // (the larger one)
         files[name.toLowerCase()] = {
           name,
           path: name,

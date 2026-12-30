@@ -64,6 +64,21 @@ int sc2_guest_weapon_item(uint32_t character, uint32_t weapon);
 /* Every guest's weapon had (the menu's Unlock everything) */
 void sc2_guest_items_all(void);
 
+/* The guests' entries in the Records and rows in the modes' rankings (sc2_records.c, sc2_rankings.c): their room, once
+   the guests are loaded; and in the save, one after the other past its fields. sc2_rankings_kind: a ranking with a row
+   for each character (Team Battle's two have one for each team). */
+void sc2_records_setup(void);
+enum { SC2_RECORDS_SAVE_BYTES = 1 + 2 * 0x1C };
+void sc2_records_save(uint8_t *at);
+void sc2_records_load(const uint8_t *at);
+void sc2_rankings_setup(void);
+enum { SC2_RANKINGS_SAVE_BYTES = 1 + 14 * 2 * (1 + 0x1C) };
+void sc2_rankings_save(uint8_t *at);
+void sc2_rankings_load(const uint8_t *at);
+bool sc2_rankings_kind(uint32_t kind);
+/* The GameCube's music for Link (an ADX stream), or NULL in a guests' file built before it or without that disc */
+const uint8_t *sc2_guest_link_theme(uint32_t *size);
+
 /* The Art Gallery's Hi-Res pictures: 20, or more with the guests' (sc2_guest.cpp, ApplyGallery). */
 int sc2_guest_hires_pictures(void);
 
