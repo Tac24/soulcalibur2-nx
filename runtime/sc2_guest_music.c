@@ -5,11 +5,13 @@
    own. It plays the track it picks from bgm.afs with ADXT_StartAfs (0x10C860, on the handle at 0x604630).
    The GameCube's (0x8007E660) is the same, then, before it plays, puts its track 66 (the theme) in the track's place
    when Link fights, by the mode ([0x398940 + 0x1E], or 3 when [+0x12] is set; the players at [+0xC4] and [+0xC8],
-   the second the opponent in the one-player modes, their characters at +0x62):
-     Arcade (1): the opponent is Link in a destined battle (0x52E70 here, 0x800B5CC8 there);
-     modes 2 (Time Attack), 6 (Survival), 7 and 14: the opponent is Link and the request's low byte is 1;
+   the second the player's in the one-player modes (0x45DC0), their characters at +0x62):
+     Arcade (1): the player is Link in the destined battle (0x52E70 here, 0x800B5CC8 there);
+     modes 2 (Time Attack), 6 (Survival), 7 and 14: the player is Link and the request's low byte is 1;
      modes 3, 8, 10 and 12: either player is Link and the request's low byte is 1;
      the Exhibition Theater (9) and Character Profiles (15): either fighter is Link, whatever the request.
+   Not for Inferno: the scene he appears in (0x3B950, request 0x8026) comes while the destined battle is still the
+   fight, and his own music is to be heard there and as he fights.
    The Xbox's bgm.afs has no such track (its tracks from 65 on are the GameCube's from 67), and its destined battle
    for Link's form (9) takes the default, 0x1E. The guests' file has the GameCube's track (tools/guests/roster.py); here the same choice plays it from guest memory (ADXT_StartMem2, 0x10C930) where the
    GameCube's plays its track, the rest as the original does.
@@ -33,6 +35,8 @@ enum {
     STATE = 0x00398940u,     /* the mode at +0x1E, the players at +0xC4 and +0xC8 */
     ADXT_HANDLE = 0x00604630u,
     LINK = 27u,
+    INFERNO = 19u,
+    INFERNO_APPEARS = 0x8026u, /* the request of the scene Inferno appears in */
     WINNER = 0x00398A08u,    /* the last fight's winner's record: the character at +0x58 */
     WINNER_MUSIC = 6u,
     WINNER_RETURN = 0x00035A56u, /* where 0x359E0 calls 0xF05A0 from */
@@ -75,10 +79,10 @@ static bool play(Tune *tune, const uint8_t *bytes, uint32_t size, const char *na
     return true;
 }
 
-static bool is_link(uint32_t player_slot)
+static bool fights(uint32_t player_slot, uint32_t character)
 {
     const uint32_t player = *recomp_memory_u32(STATE + player_slot);
-    return player != 0u && *(const int16_t *)(const void *)recomp_memory(player + 0x62u, 2u) == (int16_t)LINK;
+    return player != 0u && *(const int16_t *)(const void *)recomp_memory(player + 0x62u, 2u) == (int16_t)character;
 }
 
 static bool theme_wanted(uint32_t request)
@@ -87,10 +91,11 @@ static bool theme_wanted(uint32_t request)
     uint32_t mode = (uint32_t)(int32_t) * (const int16_t *)(const void *)recomp_memory(STATE + 0x1Eu, 2u);
     if (*recomp_memory(STATE + 0x12u, 1u) != 0u) mode = 3u;
     const bool first = (request & 0xFFu) == 1u;
-    const bool opponent = is_link(0xC8u), either = opponent || is_link(0xC4u);
+    const bool player = fights(0xC8u, LINK), either = player || fights(0xC4u, LINK);
+    const bool inferno = request == INFERNO_APPEARS || fights(0xC4u, INFERNO);
     switch (mode) {
-    case 1: return opponent && call_guest(0x52E70u, NULL, 0u) != 0u;
-    case 2: case 6: case 7: case 14: return opponent && first;
+    case 1: return player && !inferno && call_guest(0x52E70u, NULL, 0u) != 0u;
+    case 2: case 6: case 7: case 14: return player && !inferno && first;
     case 3: case 8: case 10: case 12: return either && first;
     case 9: case 15: return either;
     default: return false;

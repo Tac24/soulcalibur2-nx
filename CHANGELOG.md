@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 (Switch, Tac24's fork)
+
+- **Inferno's own music** plays when he appears and fights in Arcade with Link, where Link's theme went on over it.
+
 ## 0.8.0 (Switch, Tac24's fork)
 
 - **Character select no longer stutters** when changing fighters or costumes: `guests.olk` stays open, where opening it
@@ -44,8 +48,8 @@ Build `guests.olk` again when coming from another version: Link's and Heihachi's
 
 **Link and Heihachi**
 
-- **Link's theme**: The Legend of Zelda's music plays where the GameCube plays it, such as Arcade's destined battle against
-  him, his profile and the Exhibition Theater. His own **victory tune** plays when he wins.
+- **Link's theme**: The Legend of Zelda's music plays where the GameCube plays it, such as his own destined battle
+  in Arcade, his profile and the Exhibition Theater. His own **victory tune** plays when he wins.
 - **Link's bow, arrow, bomb and boomerang** stay hidden until he takes them out, in replays too.
 - **Their own scenes before Arcade's last fights**, in place of Spawn's.
 - **Their own Character Profiles**: the right camera, where Link stood too low in the picture, and their own voice lines.
