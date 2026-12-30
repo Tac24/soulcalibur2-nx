@@ -8,6 +8,7 @@ const REPO_BRANCH = "switch-port";
 
 const GUEST_PY_FILES = [
   "build_guest.py",
+  "forms.py",
   "gs.py",
   "mesh.py",
   "motion.py",

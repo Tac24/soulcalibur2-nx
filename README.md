@@ -56,6 +56,9 @@ sdmc:/
         └── textures/               # Optional converted HD textures (from Web Installer)
 ```
 
+> [!IMPORTANT]
+> **Updating from 0.5.0 or earlier:** besides the new `soulcalibur2.nro`, rebuild `guests.olk` with the Web Installer. Link's and Heihachi's own scenes before Arcade's last fights are in the new file; with an old one the game still runs, but shows Spawn's.
+
 > [!TIP]
 > Launch **Soulcalibur II NX** from the Homebrew Menu using **title override** (hold `R` while launching a game) for full RAM access.
 

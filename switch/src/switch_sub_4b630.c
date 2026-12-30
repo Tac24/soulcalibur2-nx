@@ -2958,7 +2958,7 @@ loc_0004C7BD: ;
     g_eflags = (g_eflags & ~0x8C5u) | (((_fk == 0x6B431BAFu ? (CMP_B(_fa, _fb)) : (_fk == 0x00000000u ? ((g_eflags & 1u) /* eflags */) : CMP_B(_fa & _fb, 0)))) ? 0x1u : 0u) | (((_fk == 0x6B431BAFu ? (RECOMP_PARITY8((_fa) - (_fb))) : (_fk == 0x00000000u ? ((g_eflags & 4u) /* eflags */) : RECOMP_PARITY8((_fa) & (_fb))))) ? 0x4u : 0u) | (((_fk == 0x6B431BAFu ? (CMP_EQ(_fa, _fb)) : (_fk == 0x00000000u ? ((g_eflags & 0x40u) /* eflags */) : TEST_Z(_fa, _fb)))) ? 0x40u : 0u) | (((_fk == 0x6B431BAFu ? ((((uint16_t)((uint16_t)(_fas) - (uint16_t)(_fbs)) >> 15) != 0)) : (_fk == 0x00000000u ? (((g_eflags >> 7) & 1u) /* eflags */) : TEST_S(_fas, _fbs)))) ? 0x80u : 0u) | (((_fk == 0x6B431BAFu ? ((((uint16_t)(((_fa) ^ (_fb)) & ((_fa) ^ ((_fa) - (_fb)))) >> 15) != 0)) : (_fk == 0x00000000u ? (((g_eflags >> 11) & 1u) /* eflags */) : 0))) ? 0x800u : 0u); /* flags across call boundary */
     g_ebp = ebp; /* frame stays current across calls */
     g_seh_ebp = ebp;
-    PUSH32(esp, 0x0004C7C3u); sub_0004B420(); /* call 0x0004B420 */
+    PUSH32(esp, 0x0004C7C3u); RECOMP_ABI_CALL(0x0004B420u, sub_0004B420); /* call 0x0004B420, hooked: weapon_shape (sc2_hooks.c) */
     _cf = g_eflags & 1u; /* callee carry */
     _fk = 0x00000000u; /* flag setter tag */
 
@@ -3178,7 +3178,7 @@ loc_0004D11F: ;
     PUSH32(esp, esi);
     g_ebp = ebp; /* frame stays current across calls */
     g_seh_ebp = ebp;
-    PUSH32(esp, 0x0004D125u); sub_0004B420(); /* call 0x0004B420 */
+    PUSH32(esp, 0x0004D125u); RECOMP_ABI_CALL(0x0004B420u, sub_0004B420); /* call 0x0004B420, hooked: weapon_shape (sc2_hooks.c) */
     _cf = g_eflags & 1u; /* callee carry */
     _fk = 0x00000000u; /* flag setter tag */
 

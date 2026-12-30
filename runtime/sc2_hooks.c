@@ -6,6 +6,7 @@
 #include "sc2_hooks.h"
 #include "kernel_abi.h"
 #include "program_manual.h"
+#include "sc2_fighter.h"
 #include "sc2_guest.h"
 #include "scene_freeze_adapter.h"
 
@@ -18,6 +19,9 @@ uint64_t xbox_ReadTimeStampCounter(void);
 
 extern void sub_00090280(void);
 extern void sub_00044360(void);
+extern void sub_0004B420(void);
+extern void sub_00036BA0(void);
+extern void sub_00036C50(void);
 extern void sub_0003BED0(void);
 extern void sub_000502A0(void);
 extern void sub_0002ABC0(void);
@@ -80,6 +84,28 @@ static void weapon_bones_set(void)
         sc2_guest_weapon_bones(*recomp_memory_u32(esp + 4u), recomp_runtime.registers.esi);
     sub_00044360();
 }
+
+/* 0x4B420(player): changes Soul Edge's and Soul Calibur's shape in the pose just made, once a frame (0x4C7BE) and once a
+   replayed frame (0x4D120, the fight's step 4), where the GameCube's program also hides the items Link isn't using. A
+   replayed frame's pose is the last one by then (+0x27d4), the next being the current one (+0x27d0) already. */
+static void weapon_shape(void)
+{
+    const uint32_t player = *recomp_memory_u32(recomp_runtime.registers.esp + 4u);
+    const bool replay = *recomp_memory_u32(0x00398B28u) == 4u;
+    sc2_guest_item_weapons(player, *recomp_memory_u32(player + SC2_FIGHTER_FIELD(replay ? 0x27D4u : 0x27D0u)));
+    sub_0004B420();
+}
+
+/* 0x36BA0(frame, player) and 0x36C50(frame, player): a player's state into a replay's frame, and back out of it. */
+static void replay_state(void (*original)(void), bool record)
+{
+    const uint32_t esp = recomp_runtime.registers.esp;
+    const uint32_t frame = *recomp_memory_u32(esp + 4u), player = *recomp_memory_u32(esp + 8u);
+    original();
+    sc2_guest_replay_stance(player, frame, record);
+}
+static void replay_record(void) { replay_state(sub_00036BA0, true); }
+static void replay_play(void) { replay_state(sub_00036C50, false); }
 
 /* The movie scene's update (0x90280, thiscall). It asks its player for the
    status (vtable +0x20); 3, finished, sets the done flag at +0xfc, and with
@@ -288,13 +314,16 @@ static void random_seed(void)
 /* 0x528E0(id, opponent): which of the final boss's forms (Inferno takes a fighting style from the one it fights:
    its /4 entry 7 + the form, or 23 + it) goes with the opponent's character, by a table of IDs 1-29 (0x52978).
    The guests beside Spawn (27, 28) and bonus fighters (30..32) are not in it and get form 0, whose entries are empty
-   on the disc: loading one is the game's own endless loop (0x20ED0), before the final stage of Arcade. They take
-   the guest slot's (Spawn's, form 10), as Spawn in their place would. */
+   on the disc: loading one is the game's own endless loop (0x20ED0), before the final stage of Arcade. Each
+   version's program has a form for its own guest alone: 10 for Spawn here, 9 for Link on the GameCube, 11 for
+   Heihachi on the PS2. The guests' file brings those two from their discs (tools/guests/forms.py) and Link and
+   Heihachi take them (issue #90); with a file built before that, and for the bonus fighters, the guest slot's
+   (Spawn's, form 10), as Spawn in their place would. */
 static void boss_form(void)
 {
     const int32_t opponent = (int32_t)*recomp_memory_u32(recomp_runtime.registers.esp + 8u);
     if (opponent == 27 || opponent == 28 || (opponent >= 30 && opponent <= 32)) {
-        recomp_runtime.registers.eax = 10u;
+        recomp_runtime.registers.eax = sc2_guest_boss_form((uint32_t)opponent);
         recomp_runtime.registers.esp += 4u;
         return;
     }
@@ -565,6 +594,9 @@ RecompFunction recomp_sc2_hooks_lookup_manual(uint32_t address)
     switch (address) {
     case 0x00090280u: return movie_scene_update;
     case 0x00044360u: return weapon_bones_set;
+    case 0x0004b420u: return weapon_shape;
+    case 0x00036ba0u: return replay_record;
+    case 0x00036c50u: return replay_play;
     case 0x0003bed0u: return fight_setup;
     case 0x000502a0u: return scene_switch;
     case 0x0002abc0u: return sprite_draw;

@@ -70,7 +70,8 @@ guest. [V]
 Room for two more character blocks (or block 23 remapped per selected guest),
 the `/2` assets for IDs 19 and 20, longer name and profile tables, the select
 grid, Weapon Master and ending hooks. In a static recompilation this is plain
-C. **Biggest unknown:** whether Link's bombs, arrows and boomerang are move
+C. **Biggest unknown then** (answered under "Link's bow, bomb and boomerang"
+below): whether Link's bombs, arrows and boomerang are move
 data spawning generic objects or GameCube-only code. No guest-specific
 identifiers were found in strings; the place to look is comparisons against
 IDs 19-21 or block 23 and the object/effect spawn handlers.
@@ -246,6 +247,33 @@ The GameCube case also calls 0x800a1cc4 (by weapon, though it reads no
 argument): it fills a holder at the fighter's +0x3af0 that nothing reads (see
 below). The PS2 has no case for Heihachi, so the default is his own.
 
+## Link's bow, bomb and boomerang (2026-12-03)
+
+They are parts of each of his weapons, drawn at its bones: 26 the bomb, 27-29 the
+bow and arrow, 30 the boomerang. His motions move them, in flight too, and keep
+those not in use one unit below him. That is in the ground while he stands, but
+under his feet in a jump, and between two motions they swing through the picture.
+
+The GameCube's program hides them (0x800AACC0(player), character 27 only, called
+by the fighter's frame update right after 0x800AAA18 and for both players in a
+replayed frame). It zeroes the drawn matrices of the bones his stance (the
+player's +0x250) doesn't use:
+
+| Stance | Shown |
+| --- | --- |
+| 0x68 | 26, the bomb |
+| 0x69 | 30, the boomerang |
+| 0x6A | 27-29, the bow and arrow |
+| any other, or +0xD2 set | none |
+
+The stance lasts until a thrown item has come down (a bomb: until it goes off), so
+nothing in flight is hidden. A replay's frame keeps the stance in bits 16-22 of
+each player's state word (written at 0x8009191C, read at 0x80092110).
+
+The Xbox's program has neither. `weapon_shape` (sc2_hooks.c) does the first before
+0x4B420, the counterpart of 0x800AAA18 with the same two callers, and
+`replay_state` the second around 0x36BA0 (record) and 0x36C50 (play).
+
 ## Characters beside Spawn (2026-10-30)
 
 All three versions number their characters the same way: Link is 27, Heihachi 28
@@ -347,7 +375,7 @@ Still to do:
   build as its loop makes them, Right from the last column into it, and while
   the cursor is there the moves, outfit and choice done as 0xFA430 does them
   (its pad reads masked). Chosen, a guest plays Weapon Master's missions.
-- Link's item weapons (0x68-0x6A): not a gap. The GameCube's case calls
+- 0x800A1CC4 in Link's case of the fighter setup: not a gap. The GameCube's case calls
   0x800A1CC4 for every weapon with an argument the routine never reads; it looks
   up a data entry for the character into a small holder at the fighter's +0x3AF0
   (data, a float, a vtable whose two methods are destructors), and nothing in
@@ -374,6 +402,29 @@ reaches one column further (sc2_hooks.c, `sprite_draw`).
 The game sizes its reads of root.olk from the directory listing of D:\. The
 runtime now lists an overridden file at its own size; before that, a guests file
 longer than the disc's root.olk read short and the game hung.
+
+## The final boss's form for each guest (2026-11-18, issue #90)
+
+Inferno takes a fighting style from the character it fights: 0x528E0 gives a form by that character (a table of IDs
+1-29) and the game loads /4 entry 7 + the form for the first fight, 23 + it for the second. Each version's program
+has a form for its own guest and 0 for the other two, and each disc the entries to match:
+
+| | Spawn | Link | Heihachi |
+| --- | --- | --- | --- |
+| form | 10 (Xbox) | 9 (GameCube, 0x800B5558) | 11 (PS2, 0x160264) |
+| /4 entries | 17, 33 | 16, 32 | 18, 34 |
+
+(The PS2 disc holds all three pairs; the GameCube's has Link's alone, the Xbox's Spawn's alone.) The port gave both
+guests Spawn's form, so Inferno fought them with the wrong style and the scene around the fight was Spawn's.
+
+A form is a pack of nine parts: a motion bank of two motions, 640 bytes naming them, a pack of one camera track,
+four empty parts, the sound bank every form of that fight has, and the style's sound bank. `tools/guests/forms.py`
+(and `guest/build.cpp`, the same bytes) puts Link's and Heihachi's in the guests' file at their own discs' places:
+the PS2's first three parts are the Xbox's bytes already, the GameCube's are turned around (checked against the 24
+forms both discs have, and against the PS2's copy of Link's), the shared sound bank is the Xbox's own from Spawn's
+form, and the style's bank is re-encoded like every other. `boss_form` (runtime/sc2_hooks.c) then answers 9 for
+Link and 11 for Heihachi when the file has the entries (`sc2_guest_boss_form`), and 10 as before with a file built
+earlier. Both guests' Arcade runs load their own form and play to their endings.
 
 ## Their profile unlocks (2026-11-01)
 
