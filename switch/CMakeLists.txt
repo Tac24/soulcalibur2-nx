@@ -205,6 +205,14 @@ set(SWITCH_PLATFORM_SOURCES
 # SC2_PC_PROFILE disabled for normal runtime performance (avoids 650Hz Core 0 thread suspension)
 # set_source_files_properties(src/switch_profiler.cpp PROPERTIES COMPILE_DEFINITIONS "SC2_PC_PROFILE=1")
 
+execute_process(
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/program_missing.py ${GENERATED_DIR} ${PROGRAM_DIR}/recomp_program_missing.c
+    RESULT_VARIABLE _MISSING_RESULT
+)
+if(NOT _MISSING_RESULT EQUAL 0)
+    message(FATAL_ERROR "tools/program_missing.py failed")
+endif()
+
 set(RECOMP_0001_SRC ${PROGRAM_DIR}/recomp_0001.c)
 if(EXISTS ${CMAKE_BINARY_DIR}/recomp_0001_prof.c)
     set(RECOMP_0001_SRC ${CMAKE_BINARY_DIR}/recomp_0001_prof.c)
