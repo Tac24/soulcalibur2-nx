@@ -595,8 +595,13 @@ static int currentButtonLayout(void) {
     return s_in_use;
 }
 
+// The character select (scene 10) and Weapon Master's own (it ran this frame or one of the last two): the Xbox's Y
+// changes the costume in both.
+extern "C" uint32_t sc2_wm_select_frame;
 static bool onCharacterSelect(void) {
-    return *reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u;
+    if (*reinterpret_cast<const uint32_t *>(recomp_memory(0x398700u, 4u)) == 10u) return true;
+    const uint32_t frame = *reinterpret_cast<const uint32_t *>(recomp_memory(0x373F58u, 4u));
+    return sc2_wm_select_frame != 0u && frame - sc2_wm_select_frame <= 2u;
 }
 
 /* The GameCube layout has X and Y the other way round on the character select: the prompts' pictures (2 X, 3 and 14 Y)

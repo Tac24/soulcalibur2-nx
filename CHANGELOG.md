@@ -5,6 +5,7 @@
 - **Character select no longer stutters** when changing fighters or costumes: `guests.olk` stays open, where opening it
   again each time took 40 to 130 ms.
 - **"X: Change Costume"**: with the GameCube layout, the character select's prompt shows X, the button that does it.
+  Weapon Master's select too.
 - **Cleaner sound**: short sounds, the menus' above all, no longer break up or lose their ends, and loud ones are no
   longer altered.
 - **The easy builder** (tools/easy-build): makes `soulcalibur2.nro` from your own `Default.xbe` with one file to start, on
@@ -12,6 +13,7 @@
 - **Inferno's own music** plays when he appears and fights in Arcade with Link, where Link's theme went on over it.
 - **The background no longer blinks at the sides** of a 16:9 fight as the camera moves, seen most in Inferno's stage: the
   game left out what a 4:3 picture would not show.
+- **Inferno's flames no longer flicker**: past the Xbox's budget for them the game drew every other one.
 
 ## 0.7.0 (Switch, Tac24's fork)
 

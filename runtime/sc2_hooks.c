@@ -709,9 +709,14 @@ static void box_frame(void)
    and while it is, the fighters' shadows fade out (0x60F70: their darkness times 0.75 each heavy frame, back by 1/18
    a light one) and other effects step down, to spare the Xbox's GPU. Here those times are the host's: a slower
    machine (the Steam Deck, an older PC) crossed the budget at full speed, and the shadows went faint or flickered
-   (issue #78). The loads are taken as none, as on a console with time to spare. */
+   (issue #78). The loads are taken as none, as on a console with time to spare.
+   The same budget is held against what the effects' sprites are reckoned to cost (0x38F9A4, added up as they are put
+   in the frame: Inferno's flames). Past it, 0x2C8F0, 0x2CA40 and 0x2B050 draw every other sprite, from another one
+   each frame (0x38F9B0), and the flames flickered, more the more of the picture the camera had them fill. So that
+   is none too. */
 static void load_check(void)
 {
+    *recomp_memory_u32(0x0038F9A4u) = 0u;
     *recomp_memory_u32(0x0038F9BCu) = 0u;
     *recomp_memory_u32(0x0038F9C0u) = 0u;
     sub_00029E50();

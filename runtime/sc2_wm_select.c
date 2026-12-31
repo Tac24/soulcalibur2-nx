@@ -279,8 +279,13 @@ static void column_input(void)
     }
 }
 
+/* The frame (0x373F58, frame_begins in sc2_hooks.c) the select last ran in, for a host with its own places for the
+   buttons: it is scene 26, and Weapon Master's own scene (28) has it among its screens. */
+uint32_t sc2_wm_select_frame;
+
 static void step(void)
 {
+    sc2_wm_select_frame = *recomp_memory_u32(0x00373F58u);
     if (!in_column && count && !*recomp_memory_u32(LEAVING)) {
         const uint32_t cell = *recomp_memory_u32(CURSOR);
         if (cell % COLUMNS == COLUMNS - 1u && (read_pad(0xF1C70u) & RIGHT)) {
